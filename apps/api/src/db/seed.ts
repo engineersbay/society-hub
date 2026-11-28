@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { hashPassword } from "@society-hub/auth";
 import { closeDb, db } from "./client";
+import { ensurePlatformAdmins } from "./ensure-platform-admins";
 import {
   buildings,
   flats,
@@ -232,6 +233,7 @@ async function ensureSuperadmin() {
 async function main() {
   const created = await ensureSociety();
   await ensureSuperadmin();
+  await ensurePlatformAdmins();
   await ensureChairpersonResident();
 
   if (created) {
