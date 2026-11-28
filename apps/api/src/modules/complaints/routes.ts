@@ -8,10 +8,9 @@ import {
   updateComplaintSchema,
   updateComplaintStatusSchema,
 } from "@society-hub/validation";
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { env } from "../../config";
 import { db } from "../../db/client";
+import { getObject, objectResponse, putObject } from "../../lib/object-store";
 import {
   complaintAttachments,
   complaintComments,
@@ -625,15 +624,10 @@ export const complaintRoutes = new Elysia({ prefix: "/v1/complaints" })
       throw new AppError(400, "file_too_large", "File exceeds size limit");
     }
 
-    await mkdir(env.uploadDir, { recursive: true });
     const attachmentId = crypto.randomUUID();
     const ext = file.name.includes(".") ? file.name.split(".").pop() : "bin";
     const rel = `${claims.tenantId}/${params.id}/${attachmentId}.${ext}`;
-    const abs = join(env.uploadDir, rel);
-    await mkdir(join(env.uploadDir, claims.tenantId, params.id), {
-      recursive: true,
-    });
-    await Bun.write(abs, file);
+    const stored = await putObject(rel, file, contentType);
 
     await db.insert(complaintAttachments).values({
       id: attachmentId,
@@ -642,7 +636,7 @@ export const complaintRoutes = new Elysia({ prefix: "/v1/complaints" })
       contentKind: isImage ? "image" : "video",
       contentType,
       blobPath: rel,
-      byteSize: file.size,
+      byteSize: stored.byteSize,
       createdBy: claims.sub,
       updatedBy: claims.sub,
     });
@@ -676,11 +670,12 @@ export const mediaRoutes = new Elysia({ prefix: "/v1/media" })
       )
       .limit(1);
     if (!att) throw new AppError(404, "not_found", "Media not found");
-    const file = Bun.file(join(env.uploadDir, att.blobPath));
-    if (!(await file.exists())) {
+    const obj = await getObject(att.blobPath);
+    if (!obj) {
       throw new AppError(404, "not_found", "File missing");
     }
-    return new Response(file, {
-      headers: { "Content-Type": att.contentType },
+    return objectResponse({
+      ...obj,
+      contentType: att.contentType || obj.contentType,
     });
   });

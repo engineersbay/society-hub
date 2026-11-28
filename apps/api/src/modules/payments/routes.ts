@@ -1,5 +1,3 @@
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { Elysia } from "elysia";
 import { and, count, desc, eq } from "drizzle-orm";
 import type { PaymentAccountDto, PaymentDto } from "@society-hub/types";
@@ -16,6 +14,7 @@ import { AppError } from "../../lib/errors";
 import { recordAudit } from "../../lib/audit";
 import { notifyUser } from "../../lib/notify";
 import { enqueueWhatsApp } from "../../lib/messaging/communication-service";
+import { getObject, objectResponse, putObject } from "../../lib/object-store";
 import {
   authPlugin,
   isStaffRole,
@@ -90,12 +89,10 @@ async function saveTenantImage(
   if (file.size > 10 * 1024 * 1024) {
     throw new AppError(400, "file_too_large", "Image exceeds 10MB");
   }
-  await mkdir(env.uploadDir, { recursive: true });
   const id = crypto.randomUUID();
   const ext = file.name.includes(".") ? file.name.split(".").pop() : "jpg";
   const rel = `${tenantId}/${folder}/${id}.${ext}`;
-  await mkdir(join(env.uploadDir, tenantId, folder), { recursive: true });
-  await Bun.write(join(env.uploadDir, rel), file);
+  await putObject(rel, file, contentType);
   return { rel, contentType };
 }
 
@@ -205,10 +202,11 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
     const claims = await claimsFromAuthOrQuery(auth, query);
     const society = await loadSociety(claims.tenantId);
     if (!society.qrBlobPath) throw new AppError(404, "not_found", "No QR uploaded");
-    const file = Bun.file(join(env.uploadDir, society.qrBlobPath));
-    if (!(await file.exists())) throw new AppError(404, "not_found", "File missing");
-    return new Response(file, {
-      headers: { "Content-Type": society.qrContentType ?? "image/png" },
+    const obj = await getObject(society.qrBlobPath);
+    if (!obj) throw new AppError(404, "not_found", "File missing");
+    return objectResponse({
+      ...obj,
+      contentType: society.qrContentType ?? obj.contentType,
     });
   })
   .post("/offline", async ({ auth, request }) => {
@@ -602,10 +600,11 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
     if (!isStaffRole(claims.role) && row.flatId !== claims.flatId) {
       throw new AppError(404, "not_found", "Proof not found");
     }
-    const file = Bun.file(join(env.uploadDir, row.proofBlobPath));
-    if (!(await file.exists())) throw new AppError(404, "not_found", "File missing");
-    return new Response(file, {
-      headers: { "Content-Type": row.proofContentType ?? "image/jpeg" },
+    const obj = await getObject(row.proofBlobPath);
+    if (!obj) throw new AppError(404, "not_found", "File missing");
+    return objectResponse({
+      ...obj,
+      contentType: row.proofContentType ?? obj.contentType,
     });
   })
   .get("/:id/receipt", async ({ auth, params }) => {

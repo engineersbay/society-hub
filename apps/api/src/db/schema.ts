@@ -9,8 +9,23 @@ import {
   mysqlEnum,
   index,
   uniqueIndex,
+  customType,
 } from "drizzle-orm/mysql-core";
 import { sql } from "drizzle-orm";
+
+const mediumBlob = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "mediumblob";
+  },
+  toDriver(value: Buffer) {
+    return value;
+  },
+  fromDriver(value: unknown) {
+    if (Buffer.isBuffer(value)) return value;
+    if (value instanceof Uint8Array) return Buffer.from(value);
+    return Buffer.alloc(0);
+  },
+});
 
 const id = () => char("id", { length: 36 }).primaryKey();
 const tenantId = () => char("tenant_id", { length: 36 }).notNull();
@@ -1199,6 +1214,22 @@ export const communicationProviderEvents = mysqlTable(
     index("comm_event_tx_idx").on(t.communicationTransactionId),
     index("comm_event_msg_idx").on(t.providerMessageId),
   ],
+);
+
+/**
+ * Durable file bytes when the host disk is ephemeral (Render free /tmp).
+ * Paths stay tenant-scoped (`{tenantId}/…`) and match historical blob_path values.
+ */
+export const fileBlobs = mysqlTable(
+  "file_blobs",
+  {
+    blobPath: varchar("blob_path", { length: 500 }).primaryKey(),
+    contentType: varchar("content_type", { length: 120 }).notNull(),
+    byteSize: int("byte_size").notNull(),
+    data: mediumBlob("data").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("file_blobs_deleted_idx").on(t.isDeleted)],
 );
 
 /** Singleton platform WhatsApp settings. Secrets are ciphertext. */

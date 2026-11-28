@@ -137,6 +137,27 @@ export function normalizeRegistrationNumber(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+export const REGISTRATION_NUMBER_MIN = 4;
+export const REGISTRATION_NUMBER_MAX = 16;
+
+/** What the person can keep in a number field: letters and digits, nothing else. */
+export function sanitizeRegistrationInput(raw: string): string {
+  return normalizeRegistrationNumber(raw).slice(0, REGISTRATION_NUMBER_MAX);
+}
+
+/** Empty is allowed. A partial plate, or anything that is not letters and digits, is not. */
+export function registrationNumberIssue(raw: string): string | null {
+  const plate = normalizeRegistrationNumber(raw);
+  if (!plate) return null;
+  if (plate.length < REGISTRATION_NUMBER_MIN) {
+    return "Enter at least 4 letters or numbers.";
+  }
+  if (plate.length > REGISTRATION_NUMBER_MAX) {
+    return "Use at most 16 letters or numbers.";
+  }
+  return null;
+}
+
 export type VehicleEntry = "allowed" | "denied";
 
 export type VehicleCheckMatchDto = {
@@ -1008,4 +1029,15 @@ export type DashboardStatsDto = {
   unreadNotifications: number;
   /** Society-wide occupancy roll-up; null in Resident mode. */
   occupancy: OccupancyStatsDto | null;
+};
+
+/** Staff checklist before sharing the Client App with a larger audience. */
+export type PilotReadinessDto = {
+  flatCount: number;
+  activeResidentCount: number;
+  vehicleWithPlateCount: number;
+  securityRoleCount: number;
+  residentsWithoutPinOrEmail: number;
+  ready: boolean;
+  blockers: string[];
 };

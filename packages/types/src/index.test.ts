@@ -3,6 +3,8 @@ import {
   INCLUDED_FOUR_WHEELER_PARKING,
   INCLUDED_TWO_WHEELER_PARKING,
   normalizeRegistrationNumber,
+  registrationNumberIssue,
+  sanitizeRegistrationInput,
   vehicleParkingQuotaMessage,
   vehiclesFromKindCount,
 } from "./index";
@@ -31,6 +33,18 @@ describe("parking quota helpers", () => {
   test("normalizeRegistrationNumber strips spaces and punctuation", () => {
     expect(normalizeRegistrationNumber(" mh 43-anb 777 ")).toBe("MH43ANB777");
     expect(normalizeRegistrationNumber("")).toBe("");
+  });
+
+  test("sanitizeRegistrationInput keeps letters and digits only", () => {
+    expect(sanitizeRegistrationInput("mh 04-de 8989")).toBe("MH04DE8989");
+    expect(sanitizeRegistrationInput("MH@04#DE")).toBe("MH04DE");
+    expect(sanitizeRegistrationInput("abcdefghij123456789")).toBe("ABCDEFGHIJ123456");
+  });
+
+  test("registrationNumberIssue rejects a short plate and accepts a clean one", () => {
+    expect(registrationNumberIssue("")).toBeNull();
+    expect(registrationNumberIssue("A1")).toBe("Enter at least 4 letters or numbers.");
+    expect(registrationNumberIssue("MH04DE8989")).toBeNull();
   });
 
   test("vehicleParkingQuotaMessage flags unpaid extras", () => {

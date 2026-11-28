@@ -208,6 +208,7 @@ export const adminResidentRoutes = new Elysia({ prefix: "/v1/admin/residents" })
       adultCount: parsed.adultCount,
       childCount: parsed.childCount,
       seniorCitizenCount: parsed.seniorCitizenCount,
+      pin: parsed.pin,
     });
 
     let delivery: Awaited<ReturnType<typeof deliverOnboardWelcome>> | undefined;

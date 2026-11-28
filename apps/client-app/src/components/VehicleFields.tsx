@@ -1,5 +1,6 @@
 import { ShField } from "@society-hub/ui";
 import type { ResidentVehicleKind } from "@society-hub/types";
+import { RegistrationNumberInput } from "./RegistrationNumberInput";
 import { newVehicle, type VehicleDraft } from "../lib/vehicle-draft";
 
 export function VehicleFields({
@@ -41,19 +42,16 @@ export function VehicleFields({
               label={extra ? "Registration (extra)" : "Registration"}
               htmlFor={`${row.id}-reg`}
             >
-              <input
+              <RegistrationNumberInput
                 id={`${row.id}-reg`}
-                data-testid={`${testIdPrefix}-${kind}-reg-${index}`}
-                className="input"
+                testId={`${testIdPrefix}-${kind}-reg-${index}`}
                 value={row.registrationNumber}
-                onChange={(e) =>
+                placeholder={registrationOptional ? "Optional" : "MH04DE8989"}
+                onChange={(registrationNumber) =>
                   onChange(
-                    rows.map((r) =>
-                      r.id === row.id ? { ...r, registrationNumber: e.target.value } : r,
-                    ),
+                    rows.map((r) => (r.id === row.id ? { ...r, registrationNumber } : r)),
                   )
                 }
-                placeholder={registrationOptional ? "Optional" : "MH12AB1234"}
               />
             </ShField>
             {extra ? (

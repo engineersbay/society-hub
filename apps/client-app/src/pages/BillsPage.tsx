@@ -3,6 +3,7 @@ import type { BillDto, FlatDto, PaymentAccountDto, PaymentDto } from "@society-h
 import { ApiClientError } from "@society-hub/sdk";
 import { useAuth } from "../auth";
 import { canUseAdminMode, useAppMode } from "../app-mode";
+import { downloadBillPdf } from "../lib/bill-pdf";
 
 function rupees(paise: number) {
   return `₹${(paise / 100).toLocaleString("en-IN")}`;
@@ -47,8 +48,9 @@ type BillDetailDialogProps = {
 };
 
 function BillDetailDialog({ billId, staffActions, onClose, onChanged }: BillDetailDialogProps) {
-  const { client } = useAuth();
+  const { client, user } = useAuth();
   const [bill, setBill] = useState<BillDto | null>(null);
+  const [societyName, setSocietyName] = useState("SocietyHub");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,10 +74,18 @@ function BillDetailDialog({ billId, staffActions, onClose, onChanged }: BillDeta
           setError(err instanceof ApiClientError ? err.body.message : "Failed to load bill");
         }
       });
+    client
+      .listMemberships()
+      .then((memberships) => {
+        if (cancelled) return;
+        const mine = memberships.find((m) => m.tenantId === user?.tenantId);
+        if (mine?.societyName) setSocietyName(mine.societyName);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [client, billId]);
+  }, [client, billId, user?.tenantId]);
 
   async function setStatus(corrected: boolean) {
     if (!bill) return;
@@ -136,19 +146,22 @@ function BillDetailDialog({ billId, staffActions, onClose, onChanged }: BillDeta
         role="dialog"
         aria-modal="true"
         aria-labelledby="bills-detail-title"
-        className="sh-dialog"
+        className="sh-dialog sh-dialog-lg"
         data-testid="bills-detail-dialog"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 id="bills-detail-title" className="font-display text-xl">
+            <p className="text-xs font-semibold uppercase tracking-wide text-black/45">
+              {societyName}
+            </p>
+            <h2 id="bills-detail-title" className="font-display text-2xl text-[var(--leaf-dark)]">
               {bill ? `Bill · ${bill.periodYm}` : "Bill"}
             </h2>
             {bill && (
               <p className="mt-1 text-sm text-black/55">
                 Flat {bill.flatNumber}
-                {ownerLabel ? ` · ${ownerLabel}` : ""} · {rupees(bill.amountPaise)}
+                {ownerLabel ? ` · ${ownerLabel}` : ""}
               </p>
             )}
           </div>
@@ -164,17 +177,30 @@ function BillDetailDialog({ billId, staffActions, onClose, onChanged }: BillDeta
           <p className="text-sm text-black/50">Loading…</p>
         ) : bill ? (
           <div className="space-y-5">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-black/45">Status</dt>
-                <dd className="mt-0.5">
+            <div className="rounded-2xl border border-[var(--sand)] bg-[var(--mist)]/40 px-4 py-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-black/45">Amount</p>
+                  <p className="font-display text-3xl tabular-nums text-[var(--leaf-dark)]">
+                    {rupees(bill.amountPaise)}
+                  </p>
+                </div>
+                <div className="text-right text-sm">
                   <span className={`badge ${statusClass[bill.status] ?? ""}`}>{bill.status}</span>
-                </dd>
+                  <p className="mt-1 text-black/55">Issued {formatIssuedAt(bill.createdAt)}</p>
+                </div>
               </div>
-              <div>
-                <dt className="text-black/45">Issued</dt>
-                <dd className="mt-0.5">{formatIssuedAt(bill.createdAt)}</dd>
-              </div>
+              <button
+                type="button"
+                className="btn btn-primary mt-4 w-full sm:w-auto"
+                data-testid="bills-detail-download-pdf"
+                onClick={() => downloadBillPdf(bill, societyName)}
+              >
+                Download PDF
+              </button>
+            </div>
+
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div className="sm:col-span-2" data-testid="bills-detail-owner">
                 <dt className="text-black/45">Owner</dt>
                 <dd className="mt-0.5">
