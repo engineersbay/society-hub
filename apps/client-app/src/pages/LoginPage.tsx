@@ -105,11 +105,11 @@ function FeatureIcon({ children }: Readonly<{ children: ReactNode }>) {
   );
 }
 
-const LOGIN_METHODS: { id: Mode; label: string; hint: string }[] = [
-  { id: "password", label: "Email", hint: "Password" },
-  { id: "otp", label: "OTP", hint: "SMS code" },
-  { id: "pin", label: "PIN", hint: "Quick PIN" },
+const LOGIN_METHODS: { id: Mode; label: string; hint: string; disabled?: boolean }[] = [
   { id: "google", label: "Google", hint: "SSO" },
+  { id: "pin", label: "PIN", hint: "Quick PIN" },
+  { id: "password", label: "Email", hint: "Password" },
+  { id: "otp", label: "OTP", hint: "SMS later", disabled: true },
 ];
 
 function LoginMethodTabs({
@@ -134,12 +134,20 @@ function LoginMethodTabs({
             role="tab"
             aria-selected={active}
             data-testid={`login-mode-${item.id}`}
+            disabled={item.disabled}
+            title={
+              item.disabled ? "SMS codes are not available yet. Use Google or PIN." : undefined
+            }
             className={`rounded-lg px-1 py-2.5 text-center transition ${
-              active
-                ? "bg-white text-[var(--ink)] shadow-sm"
-                : "text-black/45 hover:text-[var(--ink)]"
+              item.disabled
+                ? "cursor-not-allowed text-black/30"
+                : active
+                  ? "bg-white text-[var(--ink)] shadow-sm"
+                  : "text-black/45 hover:text-[var(--ink)]"
             }`}
-            onClick={() => onChange(item.id)}
+            onClick={() => {
+              if (!item.disabled) onChange(item.id);
+            }}
           >
             <span className="block text-xs font-semibold">{item.label}</span>
             <span
@@ -157,7 +165,7 @@ function LoginMethodTabs({
 export function LoginPage() {
   const { user, client, setSession, loading } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>("password");
+  const [mode, setMode] = useState<Mode>(GOOGLE_CLIENT_ID ? "google" : "pin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
@@ -180,7 +188,11 @@ export function LoginPage() {
       const res = await login();
       try {
         setSession(res.user, res.tokens);
-        navigate("/select-society", { replace: true });
+        if (mode === "google" && !res.user.hasPin) {
+          navigate("/set-pin", { replace: true });
+        } else {
+          navigate("/select-society", { replace: true });
+        }
       } catch {
         setError("This account cannot use the Client App.");
       }

@@ -7,6 +7,7 @@ export type Role =
   | "treasurer"
   | "cashier"
   | "committee"
+  | "security"
   | "resident"
   | "tenant";
 
@@ -130,6 +131,29 @@ export const INCLUDED_TWO_WHEELER_PARKING = 2;
 export const INCLUDED_FOUR_WHEELER_PARKING = 1;
 
 export type ResidentVehicleKind = "two_wheeler" | "four_wheeler";
+
+/** Uppercase letters and digits only, so "MH 43-ANB 777" matches "MH43ANB777". */
+export function normalizeRegistrationNumber(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+export type VehicleEntry = "allowed" | "denied";
+
+export type VehicleCheckMatchDto = {
+  kind: ResidentVehicleKind;
+  registrationNumber: string;
+  flatNumber?: string;
+  wing?: string | null;
+  ownerName?: string | null;
+  ownerPhone?: string | null;
+  parkingSlot?: string | null;
+};
+
+export type VehicleCheckDto = {
+  registered: boolean;
+  entry: VehicleEntry;
+  matches: VehicleCheckMatchDto[];
+};
 
 export type ResidentVehicleDto = {
   kind: ResidentVehicleKind;

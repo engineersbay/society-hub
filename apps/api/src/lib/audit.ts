@@ -49,6 +49,7 @@ export const ActivityType = {
   TEAM_MEMBER_ADDED: "team.member_added",
   TEAM_MEMBER_REMOVED: "team.member_removed",
   ROLE_CHANGED: "role.changed",
+  VEHICLE_LOOKUP: "vehicle.lookup",
 } as const;
 
 /** Entity types used by resident-management audit rows. */

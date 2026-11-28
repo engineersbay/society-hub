@@ -23,6 +23,7 @@ import type {
   VisitorDto,
   VisitorPassIssueDto,
   GatePassPreviewDto,
+  VehicleCheckDto,
   ParkingSlotDto,
   BookingDto,
   AssetDto,
@@ -673,7 +674,9 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
           | "secretary"
           | "treasurer"
           | "cashier"
-          | "committee";
+          | "committee"
+          | "security";
+        pin?: string;
       },
     ) =>
       request<{
@@ -1165,7 +1168,9 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
         | "secretary"
         | "treasurer"
         | "cashier"
-        | "committee";
+        | "committee"
+        | "security";
+      pin?: string;
     }) =>
       request<TeamMemberDto[]>("/v1/team/members", {
         method: "POST",
@@ -1192,7 +1197,8 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
           | "secretary"
           | "treasurer"
           | "cashier"
-          | "committee";
+          | "committee"
+          | "security";
       },
     ) =>
       request<TeamMemberDto>(`/v1/team/${userId}`, {
@@ -1234,6 +1240,8 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       }),
     revokeVisitorPass: (id: string) =>
       request<VisitorDto>(`/v1/visitors/${id}/pass/revoke`, { method: "POST" }),
+    checkVehicle: (q: string) =>
+      request<VehicleCheckDto>(`/v1/vehicles/check?q=${encodeURIComponent(q)}`),
     previewGatePass: (passToken: string) =>
       request<GatePassPreviewDto>(`/v1/gate/pass/${passToken}`),
     verifyGatePass: (body: {

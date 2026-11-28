@@ -4,13 +4,14 @@ import type { FlatDto, GatePassPreviewDto, VisitorDto } from "@society-hub/types
 import { ApiClientError } from "@society-hub/sdk";
 import { useAuth } from "../auth";
 import { useAppMode } from "../app-mode";
+import { isSecurityRole } from "../lib/vehicle-access";
 
 function isUuid(s: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 }
 
 export function GatePage() {
-  const { client } = useAuth();
+  const { client, user } = useAuth();
   const { mode } = useAppMode();
   const [tokenOrQr, setTokenOrQr] = useState("");
   const [otp, setOtp] = useState("");
@@ -37,12 +38,12 @@ export function GatePage() {
   }
 
   useEffect(() => {
-    if (mode !== "admin") return;
+    if (mode !== "admin" && !isSecurityRole(user?.role)) return;
     loadOnsite();
     client.listFlats().then(setFlats).catch(() => setFlats([]));
-  }, [client, mode]);
+  }, [client, mode, user?.role]);
 
-  if (mode !== "admin") {
+  if (mode !== "admin" && !isSecurityRole(user?.role)) {
     return <Navigate to="/visitors" replace />;
   }
 

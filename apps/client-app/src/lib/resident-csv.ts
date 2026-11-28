@@ -1,8 +1,5 @@
 import type { ResidentVehicleKind } from "@society-hub/types";
-import {
-  vehicleParkingQuotaMessage,
-  vehiclesFromKindCount,
-} from "@society-hub/types";
+import { vehiclesFromKindCount } from "@society-hub/types";
 
 /** Parse a simple CSV (header row required). Supports quoted fields. */
 
@@ -250,11 +247,6 @@ export function mapResidentCsvRows(
       });
     }
     if (vehicles.length) {
-      const quotaError = vehicleParkingQuotaMessage(vehicles);
-      if (quotaError) {
-        errors.push({ row: rowNum, message: quotaError });
-        return;
-      }
       row.vehicles = vehicles;
     }
     rows.push(row);

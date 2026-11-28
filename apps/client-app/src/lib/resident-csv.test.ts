@@ -39,12 +39,12 @@ Bala,8888888888,202,no,9111111111,MH12TW0001;MH12TW0002;MH12TW0003|purchased,yes
     ]);
   });
 
-  it("rejects a third two-wheeler without purchased parking", () => {
+  it("keeps a third two-wheeler even without a purchased-parking flag", () => {
     const text = `name,phone,flatNumber,twoWheelers
 Bala,8888888888,202,MH12TW0001;MH12TW0002;MH12TW0003`;
     const mapped = mapResidentCsvRows(parseCsv(text));
-    expect(mapped.rows).toEqual([]);
-    expect(mapped.errors[0]?.message).toMatch(/purchased parking/);
+    expect(mapped.errors).toEqual([]);
+    expect(mapped.rows[0]!.vehicles).toHaveLength(3);
   });
 
   it("maps two-wheeler and four-wheeler counts without registration numbers", () => {

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { vehicleParkingQuotaMessage } from "@society-hub/types";
 
 export const requestOtpSchema = z.object({
   phone: z.string().min(10).max(15),
@@ -93,22 +92,6 @@ export const residentVehicleSchema = z.object({
   parkingSlot: z.string().max(32).optional().nullable(),
 });
 
-function refineVehicleQuota(
-  vehicles:
-    | Array<{
-        kind: "two_wheeler" | "four_wheeler";
-        parkingPurchased?: boolean;
-      }>
-    | undefined,
-  ctx: z.RefinementCtx,
-) {
-  if (!vehicles?.length) return;
-  const message = vehicleParkingQuotaMessage(vehicles);
-  if (message) {
-    ctx.addIssue({ code: "custom", path: ["vehicles"], message });
-  }
-}
-
 export const optionalFamilyCountSchema = z.coerce
   .number()
   .int()
@@ -137,15 +120,14 @@ export const onboardResidentSchema = z
     editUserId: z.string().uuid().optional(),
     emergencyContact: z.string().max(40).optional().nullable(),
     vehicleNumber: z.string().max(32).optional().nullable(),
-    vehicles: z.array(residentVehicleSchema).max(20).optional(),
+    vehicles: z.array(residentVehicleSchema).max(50).optional(),
     pngGasConnection: z.boolean().optional(),
     adultCount: optionalFamilyCountSchema,
     childCount: optionalFamilyCountSchema,
     seniorCitizenCount: optionalFamilyCountSchema,
     /** Welcome notify only — does not create an invitation row. */
     channels: z.array(z.enum(["email", "whatsapp"])).optional(),
-  })
-  .superRefine((val, ctx) => refineVehicleQuota(val.vehicles, ctx));
+  });
 
 /** Admin-side resident directory query — server-side search/filter/sort/page. */
 export const residentListQuerySchema = z.object({
@@ -295,6 +277,7 @@ const roleEnum = z.enum([
   "treasurer",
   "cashier",
   "committee",
+  "security",
   "resident",
   "tenant",
 ]);
@@ -306,13 +289,21 @@ export const societyStaffRoleEnum = z.enum([
   "treasurer",
   "cashier",
   "committee",
+  "security",
 ]);
+
+const startingPinSchema = z.string().regex(/^\d{4,6}$/).optional();
+
+export const vehicleCheckQuerySchema = z.object({
+  q: z.string().trim().min(1).max(32),
+});
 
 export const addSocietyTeamMemberSchema = z.object({
   email: z.string().email().max(200).optional(),
   phone: z.string().min(10).max(15).optional(),
   name: z.string().min(1).max(120).optional(),
   role: societyStaffRoleEnum.default("chairperson"),
+  pin: startingPinSchema,
 });
 
 export const updateSocietyTeamMemberSchema = z
@@ -459,14 +450,13 @@ export const residentImportRowSchema = z
     residentType: residentTypeEnum.optional(),
     emergencyContact: z.string().max(40).optional().nullable(),
     vehicleNumber: z.string().max(32).optional().nullable(),
-    vehicles: z.array(residentVehicleSchema).max(20).optional(),
+    vehicles: z.array(residentVehicleSchema).max(50).optional(),
     pngGasConnection: z.boolean().optional(),
     adultCount: optionalFamilyCountSchema,
     childCount: optionalFamilyCountSchema,
     seniorCitizenCount: optionalFamilyCountSchema,
     sendInvite: z.boolean().optional().default(false),
-  })
-  .superRefine((val, ctx) => refineVehicleQuota(val.vehicles, ctx));
+  });
 
 export const residentImportSchema = z.object({
   rows: z.array(residentImportRowSchema).min(1).max(500),
@@ -537,15 +527,14 @@ export const updateResidentProfileSchema = z
     emergencyContactPhone: z.string().max(20).optional().nullable(),
     vehicleNumber: z.string().max(32).optional().nullable(),
     communicationPreferences: communicationPreferencesSchema.optional(),
-    vehicles: z.array(residentVehicleSchema).max(20).optional(),
+    vehicles: z.array(residentVehicleSchema).max(50).optional(),
     pngGasConnection: z.boolean().optional(),
     adultCount: optionalFamilyCountSchema,
     childCount: optionalFamilyCountSchema,
     seniorCitizenCount: optionalFamilyCountSchema,
     parkingSlot: z.string().max(32).optional().nullable(),
     parkingSlotId: z.string().uuid().optional().nullable(),
-  })
-  .superRefine((val, ctx) => refineVehicleQuota(val.vehicles, ctx));
+  });
 
 /** Society-admin team management (distinct from the platform-only Manage flow). */
 export const addTeamMemberSchema = z
@@ -555,6 +544,7 @@ export const addTeamMemberSchema = z
     email: z.string().email().max(200).optional().nullable(),
     phone: z.string().min(10).max(15).optional().nullable(),
     role: societyStaffRoleEnum,
+    pin: startingPinSchema,
   })
   .superRefine((val, ctx) => {
     if (!val.userId && !val.email && !val.phone) {
