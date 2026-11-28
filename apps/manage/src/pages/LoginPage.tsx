@@ -182,7 +182,7 @@ export function LoginPage() {
       const res = await login();
       try {
         setSession(res.user, res.tokens);
-        navigate("/dashboard", { replace: true });
+        navigate(res.user.hasPin ? "/dashboard" : "/set-pin", { replace: true });
       } catch {
         setError(
           `Manage is for SocietyHub platform employees only. Society staff use the Client App: ${WEB_URL}`,
@@ -209,7 +209,9 @@ export function LoginPage() {
       </div>
     );
   }
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) {
+    return <Navigate to={user.hasPin ? "/dashboard" : "/set-pin"} replace />;
+  }
 
   async function loginPassword(e: FormEvent) {
     e.preventDefault();
@@ -410,13 +412,14 @@ export function LoginPage() {
               <form className="mt-6 space-y-4" onSubmit={loginPin}>
                 <div>
                   <label className="label" htmlFor="phone-pin">
-                    Mobile *
+                    Mobile or email *
                   </label>
                   <input
                     id="phone-pin"
                     className="input"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Phone or onboarded email"
                     required
                   />
                 </div>

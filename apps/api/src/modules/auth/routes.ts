@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import {
   hashPassword,
   hashPin,
@@ -209,10 +209,19 @@ export const authRoutes = new Elysia({ prefix: "/v1/auth" })
   })
   .post("/pin/login", async ({ body }) => {
     const parsed = loginPinSchema.parse(body);
+    const phone = parsed.phone?.trim();
+    const email = parsed.email?.trim().toLowerCase();
     const [user] = await db
       .select()
       .from(users)
-      .where(and(eq(users.phone, parsed.phone), eq(users.isDeleted, false)))
+      .where(
+        and(
+          phone
+            ? eq(users.phone, phone)
+            : sql`lower(${users.email}) = ${email}`,
+          eq(users.isDeleted, false),
+        ),
+      )
       .limit(1);
     if (!user?.pinHash) {
       throw new AppError(400, "pin_not_set", "PIN not set for this user");
