@@ -33,6 +33,7 @@ import type {
   ResidentImportPreviewDto,
   SocietyFlatImportResultDto,
   DashboardStatsDto,
+  PilotReadinessDto,
   ResidentProfileDto,
   ResidentSummaryDto,
   ResidentDetailDto,
@@ -340,6 +341,8 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       seniorCitizenCount?: number;
       /** Welcome notify only — does not create an invitation. */
       channels?: Array<"email" | "whatsapp">;
+      /** Optional starting PIN for residents without Google. */
+      pin?: string;
     }) =>
       request<{
         user: UserDto;
@@ -1115,6 +1118,9 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       request<DashboardStatsDto>(
         `/v1/dashboard/stats${opts?.mine ? "?mine=1" : ""}`,
       ),
+
+    getPilotReadiness: () =>
+      request<PilotReadinessDto>("/v1/dashboard/pilot-readiness"),
 
     getSocietySettings: () =>
       request<{

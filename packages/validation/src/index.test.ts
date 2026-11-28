@@ -44,6 +44,7 @@ import {
   addSocietyTeamMemberSchema,
   updateSocietyTeamMemberSchema,
   residentImportSchema,
+  residentVehicleSchema,
   razorpayWebhookSchema,
   recordPaymentSchema,
   updatePaymentAccountSchema,
@@ -56,6 +57,7 @@ import {
   updateNoticeSchema,
   updateResidentProfileSchema,
   startSocietyOnboardingSchema,
+  vehicleCheckQuerySchema,
   verifyOtpSchema,
   voidBillSchema,
 } from "./index";
@@ -685,5 +687,36 @@ describe("validation schemas", () => {
         planId: "11111111-1111-1111-1111-111111111111",
       }),
     ).toThrow();
+  });
+
+  test("vehicle numbers keep letters and digits only", () => {
+    const flatId = "11111111-1111-1111-1111-111111111111";
+    expect(
+      residentVehicleSchema.parse({
+        kind: "two_wheeler",
+        registrationNumber: "mh 04-de 8989",
+      }).registrationNumber,
+    ).toBe("MH04DE8989");
+    expect(
+      residentVehicleSchema.parse({
+        kind: "two_wheeler",
+        registrationNumber: "@@@",
+      }).registrationNumber,
+    ).toBeNull();
+    expect(() =>
+      residentVehicleSchema.parse({
+        kind: "two_wheeler",
+        registrationNumber: "A1",
+      }),
+    ).toThrow();
+    expect(vehicleCheckQuerySchema.parse({ q: " mh 04-de 8989 " }).q).toBe("MH04DE8989");
+    expect(
+      onboardResidentSchema.parse({
+        name: "Ravi",
+        phone: "7777777777",
+        flatId,
+        vehicles: [{ kind: "four_wheeler", registrationNumber: "MH-04 DE.8989" }],
+      }).vehicles?.[0]?.registrationNumber,
+    ).toBe("MH04DE8989");
   });
 });

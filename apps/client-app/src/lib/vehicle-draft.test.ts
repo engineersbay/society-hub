@@ -31,6 +31,11 @@ describe("vehicle-draft", () => {
     expect(remainingIncludedForUser(1, 1, 2)).toBe(2);
   });
 
+  it("strips spaces and symbols from a registration before save", () => {
+    const rows = [draft({ registrationNumber: "mh 12-tw 0001" })];
+    expect(toVehiclePayload("two_wheeler", rows, 2)[0]?.registrationNumber).toBe("MH12TW0001");
+  });
+
   it("keeps blank registrations when asked so counts can be saved", () => {
     const rows = [draft(), draft({ registrationNumber: "MH12TW0001" })];
     expect(toVehiclePayload("two_wheeler", rows, 2)).toHaveLength(1);

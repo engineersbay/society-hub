@@ -4,12 +4,23 @@ import type { DashboardStatsDto } from "@society-hub/types";
 import { listQuerySchema } from "@society-hub/validation";
 import { db } from "../../db/client";
 import { bills, bookings, complaints, notices, notifications } from "../../db/schema";
-import { authPlugin, isStaffRole, requireAuth } from "../../lib/auth-context";
+import {
+  authPlugin,
+  isStaffRole,
+  requireAuth,
+  requireSocietyStaff,
+} from "../../lib/auth-context";
 import { occupancyStats } from "../residents/repository";
 import { listActiveFlatIdsForUser } from "../complaints/flat-access";
+import { getPilotReadiness } from "./pilot-readiness";
 
 export const dashboardRoutes = new Elysia({ prefix: "/v1/dashboard" })
   .use(authPlugin)
+  .get("/pilot-readiness", async ({ auth }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    return getPilotReadiness(claims.tenantId);
+  })
   .get("/stats", async ({ auth, query }) => {
     const claims = requireAuth(auth);
     const { mine } = listQuerySchema

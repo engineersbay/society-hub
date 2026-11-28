@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  REGISTRATION_NUMBER_MAX,
+  REGISTRATION_NUMBER_MIN,
+  normalizeRegistrationNumber,
+} from "@society-hub/types";
 
 export const requestOtpSchema = z.object({
   phone: z.string().min(10).max(15),
@@ -85,8 +90,18 @@ export const residentVehicleKindEnum = z.enum(["two_wheeler", "four_wheeler"]);
 export const residentVehicleSchema = z.object({
   kind: residentVehicleKindEnum,
   registrationNumber: z.preprocess(
-    (v) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v),
-    z.string().min(4).max(32).nullable(),
+    (v) => {
+      if (v == null || (typeof v === "string" && v.trim() === "")) return null;
+      if (typeof v !== "string") return v;
+      const plate = normalizeRegistrationNumber(v);
+      return plate.length ? plate : null;
+    },
+    z
+      .string()
+      .min(REGISTRATION_NUMBER_MIN, "Enter at least 4 letters or numbers")
+      .max(REGISTRATION_NUMBER_MAX, "Use at most 16 letters or numbers")
+      .regex(/^[A-Z0-9]+$/, "Use letters and numbers only. No spaces or symbols")
+      .nullable(),
   ),
   parkingPurchased: z.boolean().optional().default(false),
   parkingSlot: z.string().max(32).optional().nullable(),
@@ -98,6 +113,8 @@ export const optionalFamilyCountSchema = z.coerce
   .min(0)
   .max(50)
   .optional();
+
+const startingPinSchema = z.string().regex(/^\d{4,6}$/).optional();
 
 export const onboardResidentSchema = z
   .object({
@@ -127,6 +144,8 @@ export const onboardResidentSchema = z
     seniorCitizenCount: optionalFamilyCountSchema,
     /** Welcome notify only — does not create an invitation row. */
     channels: z.array(z.enum(["email", "whatsapp"])).optional(),
+    /** Optional 4–6 digit PIN so residents without Gmail can sign in. */
+    pin: startingPinSchema,
   });
 
 /** Admin-side resident directory query — server-side search/filter/sort/page. */
@@ -292,10 +311,13 @@ export const societyStaffRoleEnum = z.enum([
   "security",
 ]);
 
-const startingPinSchema = z.string().regex(/^\d{4,6}$/).optional();
-
 export const vehicleCheckQuerySchema = z.object({
-  q: z.string().trim().min(1).max(32),
+  q: z
+    .string()
+    .trim()
+    .min(1)
+    .max(32)
+    .transform((value) => normalizeRegistrationNumber(value)),
 });
 
 export const addSocietyTeamMemberSchema = z.object({

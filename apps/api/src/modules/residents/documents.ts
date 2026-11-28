@@ -1,13 +1,11 @@
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import type { ResidentDocumentDto, ResidentDocumentType } from "@society-hub/types";
-import { env } from "../../config";
 import { db } from "../../db/client";
 import { residents, users, verificationDocuments } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { ActivityType, AuditEntity, recordAudit } from "../../lib/audit";
 import { notifyUser } from "../../lib/notify";
+import { getObject, putObject } from "../../lib/object-store";
 import { toMysqlDateTime } from "../../lib/resident-lifecycle";
 import { getResidentRow, toDocumentDto } from "./repository";
 
@@ -59,10 +57,8 @@ export async function storeDocument(
 
   const documentId = crypto.randomUUID();
   const ext = file.name.includes(".") ? file.name.split(".").pop() : "bin";
-  const dir = join(env.uploadDir, input.tenantId, "residents", input.residentId);
   const rel = `${input.tenantId}/residents/${input.residentId}/${documentId}.${ext}`;
-  await mkdir(dir, { recursive: true });
-  await Bun.write(join(env.uploadDir, rel), file);
+  const stored = await putObject(rel, file, contentType);
 
   await db.insert(verificationDocuments).values({
     id: documentId,
@@ -73,7 +69,7 @@ export async function storeDocument(
     fileName: file.name,
     blobPath: rel,
     contentType,
-    byteSize: file.size,
+    byteSize: stored.byteSize,
     status: "pending",
     uploadedByUserId: input.actorUserId,
     expiresAt: input.meta.expiresAt ? toMysqlDateTime(input.meta.expiresAt) : null,
@@ -203,8 +199,8 @@ export async function readDocumentFile(opts: {
   documentId: string;
 }) {
   const row = await getDocumentRow(opts.tenantId, opts.documentId);
-  const file = Bun.file(join(env.uploadDir, row.blobPath));
-  if (!(await file.exists())) {
+  const obj = await getObject(row.blobPath);
+  if (!obj) {
     throw new AppError(404, "not_found", "File missing");
   }
   await recordAudit({
@@ -216,9 +212,9 @@ export async function readDocumentFile(opts: {
     message: `Viewed ${row.docType.replace(/_/g, " ")} document`,
     meta: { residentId: row.residentId },
   });
-  return new Response(file, {
+  return new Response(Buffer.from(obj.bytes), {
     headers: {
-      "Content-Type": row.contentType,
+      "Content-Type": row.contentType || obj.contentType,
       // Documents are private: never let a shared cache retain them.
       "Cache-Control": "private, no-store",
       "Content-Disposition": `inline; filename="${row.fileName.replace(/"/g, "")}"`,

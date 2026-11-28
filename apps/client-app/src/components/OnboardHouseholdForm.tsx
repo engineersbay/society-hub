@@ -115,6 +115,7 @@ export function OnboardHouseholdForm({
   const [fourWheelers, setFourWheelers] = useState<VehicleDraft[]>(() =>
     emptyVehicleRows(INCLUDED_FOUR_WHEELER_PARKING),
   );
+  const [startingPin, setStartingPin] = useState("");
   const [notifyEmail, setNotifyEmail] = useState(true);
   const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -288,6 +289,10 @@ export function OnboardHouseholdForm({
     ];
     const editingOwner = isOwner && hasOwner;
     try {
+      if (startingPin && !/^\d{4,6}$/.test(startingPin)) {
+        setError("Starting PIN must be 4 to 6 digits.");
+        return;
+      }
       const res = await client.onboardResident({
         name,
         phone,
@@ -305,6 +310,7 @@ export function OnboardHouseholdForm({
         childCount: Number(childCount) || 0,
         seniorCitizenCount: Number(seniorCitizenCount) || 0,
         channels: editingOwner ? undefined : notifyChannels(),
+        pin: startingPin || undefined,
       });
       setMessage(
         `Onboarded ${res.user.name} (${res.user.phone})${deliveryMessage(res.delivery)}`,
@@ -312,6 +318,7 @@ export function OnboardHouseholdForm({
       setName("");
       setPhone("");
       setEmail("");
+      setStartingPin("");
       setEmergencyContact("");
       setTwoWheelers(emptyVehicleRows(INCLUDED_TWO_WHEELER_PARKING));
       setFourWheelers(emptyVehicleRows(INCLUDED_FOUR_WHEELER_PARKING));
@@ -533,6 +540,25 @@ export function OnboardHouseholdForm({
                 onEmailChange={setEmail}
                 onEmergencyChange={setEmergencyContact}
               />
+              <ShField
+                label="Starting PIN (for people without Google)"
+                htmlFor="onboard-starting-pin"
+                className="sh-span-2"
+              >
+                <input
+                  id="onboard-starting-pin"
+                  className="input"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="4–6 digits"
+                  value={startingPin}
+                  data-testid="onboard-starting-pin"
+                  onChange={(e) => setStartingPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                />
+                <p className="mt-1 text-xs text-black/45">
+                  Share this PIN with the resident. They sign in with mobile + PIN until SMS OTP is live.
+                </p>
+              </ShField>
             </>
           )}
           {flatId && tab === "family" && (

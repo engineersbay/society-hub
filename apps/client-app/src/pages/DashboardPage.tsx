@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { ComplaintDto, DashboardStatsDto } from "@society-hub/types";
+import type { ComplaintDto, DashboardStatsDto, PilotReadinessDto } from "@society-hub/types";
 import {
   ComplaintListCard,
   complaintFlatLabel,
@@ -114,6 +114,7 @@ export function DashboardPage() {
   const { mode } = useAppMode();
   const staffView = canUseAdminMode(user?.role) && mode === "admin";
   const [stats, setStats] = useState<DashboardStatsDto | null>(null);
+  const [pilot, setPilot] = useState<PilotReadinessDto | null>(null);
   const [recent, setRecent] = useState<ComplaintDto[]>([]);
 
   useEffect(() => {
@@ -122,6 +123,11 @@ export function DashboardPage() {
       .listComplaints(1, 4, { mine: !staffView })
       .then((res) => setRecent(res.items))
       .catch(() => undefined);
+    if (staffView) {
+      client.getPilotReadiness().then(setPilot).catch(() => setPilot(null));
+    } else {
+      setPilot(null);
+    }
   }, [client, staffView]);
 
   const firstName = user?.name?.split(" ")[0];
@@ -151,6 +157,35 @@ export function DashboardPage() {
           Raise a complaint
         </Link>
       </div>
+
+      {staffView && pilot && !pilot.ready && (
+        <div
+          className="mb-4 rounded-2xl border border-[var(--saffron)]/40 bg-white px-4 py-3"
+          data-testid="pilot-readiness"
+        >
+          <p className="font-medium text-[var(--leaf-dark)]">Before a wider share</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-black/70">
+            {pilot.blockers.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-2 text-sm">
+            <Link className="btn btn-ghost btn-sm" to="/residents">
+              Residents
+            </Link>
+            <Link className="btn btn-ghost btn-sm" to="/team">
+              Team / Security
+            </Link>
+            <Link className="btn btn-ghost btn-sm" to="/vehicles">
+              Vehicles
+            </Link>
+          </div>
+          <p className="mt-2 text-xs text-black/45">
+            Flats {pilot.flatCount} · Residents {pilot.activeResidentCount} · Plates{" "}
+            {pilot.vehicleWithPlateCount} · Security {pilot.securityRoleCount}
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile
