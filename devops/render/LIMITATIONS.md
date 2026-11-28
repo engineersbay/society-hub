@@ -13,14 +13,14 @@ This is a **$0 preview** environment. It is **not** production. Azure remains th
 
 ## What is not durable
 
-- **No persistent disk** on free. `UPLOAD_DIR` is wiped on spin-down and redeploy. Complaint photos do not survive. Azure Blob later.
+- **No persistent disk** on free. Local `UPLOAD_DIR` is wiped on spin-down and redeploy. Set `UPLOAD_BACKEND=database` (default in Terraform) so complaint photos, ID docs, and UPI screenshots survive in TiDB until Azure Blob.
 - **Do not** create Render Postgres or Key Value. Postgres on free expires in 30 days and is the wrong engine. Use **TiDB Serverless** (MySQL protocol).
 - **Do not** add a credit card for the first days. Overage then **suspends** instead of billing.
 - **Do not** pick Pro ($25) or Scale.
 
 ## Auth and data
 
-- Preview uses `DEV_AUTH=true` and a documented OTP. No real society PII.
+- Wider share: keep `DEV_AUTH=false`. `DEV_AUTH=true` returns OTP codes in API responses and must not stay on when real residents use the app.
 - MSG91 / Google prod secrets stay optional until Azure staging.
 
 ## CI/CD

@@ -1,6 +1,11 @@
 import { FormEvent, useEffect, useState } from "react";
 import type { ResidentVehicleKind } from "@society-hub/types";
+import {
+  registrationNumberIssue,
+  sanitizeRegistrationInput,
+} from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
+import { RegistrationNumberInput } from "../components/RegistrationNumberInput";
 import { useAuth } from "../auth";
 
 type Row = {
@@ -17,6 +22,10 @@ function blankRow(): Row {
     registrationNumber: "",
     parkingSlot: "",
   };
+}
+
+function plateReady(row: Row) {
+  return row.registrationNumber.length >= 4 && !registrationNumberIssue(row.registrationNumber);
 }
 
 export function MyVehiclesPage() {
@@ -37,7 +46,7 @@ export function MyVehiclesPage() {
             profile.vehicles.map((vehicle) => ({
               id: crypto.randomUUID(),
               kind: vehicle.kind,
-              registrationNumber: vehicle.registrationNumber ?? "",
+              registrationNumber: sanitizeRegistrationInput(vehicle.registrationNumber ?? ""),
               parkingSlot: vehicle.parkingSlot ?? "",
             })),
           );
@@ -50,12 +59,20 @@ export function MyVehiclesPage() {
 
   function update(id: string, patch: Partial<Row>) {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    setMessage(null);
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    const partial = rows.find(
+      (row) => row.registrationNumber && registrationNumberIssue(row.registrationNumber),
+    );
+    if (partial) {
+      setError("Finish each vehicle number before saving. Use at least 4 letters or numbers.");
+      return;
+    }
     setBusy(true);
     try {
       const counts = { two_wheeler: 0, four_wheeler: 0 };
@@ -66,7 +83,7 @@ export function MyVehiclesPage() {
           const included = row.kind === "two_wheeler" ? 2 : 1;
           return {
             kind: row.kind,
-            registrationNumber: row.registrationNumber.trim() || null,
+            registrationNumber: sanitizeRegistrationInput(row.registrationNumber) || null,
             parkingSlot: row.parkingSlot.trim() || null,
             parkingPurchased: index >= included,
           };
@@ -85,9 +102,7 @@ export function MyVehiclesPage() {
     <div className="mx-auto max-w-lg" data-testid="my-vehicles-page">
       <h1 className="font-display text-3xl text-[var(--leaf-dark)]">My vehicles</h1>
       <p className="mt-1 text-sm text-black/55">
-        Register every vehicle that belongs to this flat. There is no limit. A saved number
-        plate is allowed to enter the society. Included parking is still two bikes and one
-        car; extra vehicles are marked as extra parking and are still registered.
+        Add every vehicle for this flat. A saved number is allowed to enter.
       </p>
       {!isOwner && (
         <p className="mt-4 text-sm text-black/60" data-testid="my-vehicles-readonly">
@@ -98,50 +113,72 @@ export function MyVehiclesPage() {
         {rows.map((row, index) => (
           <div
             key={row.id}
-            className="space-y-2 rounded-xl border border-[var(--sand)] p-3"
+            className="rounded-2xl border border-[var(--sand)] bg-white p-4"
             data-testid={`my-vehicle-${index}`}
           >
-            <div className="flex gap-2">
-              <select
-                className="input"
-                aria-label="Vehicle type"
-                value={row.kind}
-                disabled={!isOwner}
-                onChange={(e) =>
-                  update(row.id, { kind: e.target.value as ResidentVehicleKind })
-                }
-              >
-                <option value="four_wheeler">Car</option>
-                <option value="two_wheeler">Bike</option>
-              </select>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex rounded-lg bg-[var(--mist)] p-1" role="group" aria-label="Vehicle type">
+                {(
+                  [
+                    ["two_wheeler", "Bike"],
+                    ["four_wheeler", "Car"],
+                  ] as const
+                ).map(([kind, label]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    disabled={!isOwner}
+                    aria-pressed={row.kind === kind}
+                    className={[
+                      "rounded-md px-3 py-1.5 text-sm font-medium",
+                      row.kind === kind
+                        ? "bg-white text-[var(--leaf-dark)] shadow-sm"
+                        : "text-black/50",
+                    ].join(" ")}
+                    onClick={() => update(row.id, { kind })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               {rows.length > 1 && isOwner && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="text-sm text-black/45 underline-offset-2 hover:underline"
                   onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}
                 >
                   Remove
                 </button>
               )}
             </div>
-            <input
-              className="input uppercase"
-              aria-label="Registration number"
-              placeholder="Registration number"
+            <label className="label mt-3" htmlFor={`plate-${row.id}`}>
+              Number plate
+            </label>
+            <RegistrationNumberInput
+              id={`plate-${row.id}`}
               value={row.registrationNumber}
               disabled={!isOwner}
-              onChange={(e) => update(row.id, { registrationNumber: e.target.value })}
+              testId={`my-vehicle-plate-${index}`}
+              onChange={(registrationNumber) => update(row.id, { registrationNumber })}
             />
+            <label className="label mt-3" htmlFor={`slot-${row.id}`}>
+              Parking slot
+              <span className="ml-1 font-normal normal-case tracking-normal text-black/40">
+                optional
+              </span>
+            </label>
             <input
+              id={`slot-${row.id}`}
               className="input"
-              aria-label="Parking slot"
-              placeholder="Parking slot (optional)"
+              placeholder="D 104"
               value={row.parkingSlot}
               disabled={!isOwner}
               onChange={(e) => update(row.id, { parkingSlot: e.target.value })}
             />
-            {row.registrationNumber.trim() && (
-              <p className="text-xs text-[var(--leaf-dark)]">Society vehicle</p>
+            {plateReady(row) && (
+              <p className="mt-3 text-xs font-medium text-[var(--leaf-dark)]">
+                Society vehicle · allowed to enter
+              </p>
             )}
           </div>
         ))}

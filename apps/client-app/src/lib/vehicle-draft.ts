@@ -1,6 +1,7 @@
 import {
   INCLUDED_FOUR_WHEELER_PARKING,
   INCLUDED_TWO_WHEELER_PARKING,
+  sanitizeRegistrationInput,
   type ResidentVehicleDto,
   type ResidentVehicleKind,
 } from "@society-hub/types";
@@ -91,7 +92,7 @@ export function toVehiclePayload(
 ) {
   return rows
     .map((row, index) => {
-      const plate = row.registrationNumber.trim().toUpperCase();
+      const plate = sanitizeRegistrationInput(row.registrationNumber);
       const included = index < includedRemaining;
       return {
         kind,

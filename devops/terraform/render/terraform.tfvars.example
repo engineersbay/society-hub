@@ -22,8 +22,10 @@ jwt_secret = "replace-with-32-plus-random-chars"
 superadmin_password = "Test@1234"
 # superadmin_email    = "sandesh@engineersbay.in"
 # superadmin_name     = "Sandesh"
-dev_auth            = "true"
+# Keep false before sharing with real residents (OTP codes must not leak).
+dev_auth            = "false"
 dev_otp_code        = "123456"
+upload_backend      = "database"
 
 # Leave empty unless Render assigned different slugs than societyhub-*.
 # api_public_url = "https://societyhub-api-xxxx.onrender.com"

@@ -74,8 +74,15 @@ variable "superadmin_name" {
 }
 
 variable "dev_auth" {
-  type    = string
-  default = "true"
+  type        = string
+  default     = "false"
+  description = "Must stay false when real residents use the preview. true returns OTP codes in API responses."
+}
+
+variable "upload_backend" {
+  type        = string
+  default     = "database"
+  description = "database keeps uploads in TiDB (survives Render free restarts). filesystem uses UPLOAD_DIR."
 }
 
 variable "dev_otp_code" {

@@ -38,6 +38,7 @@ resource "render_web_service" "api" {
     SUPERADMIN_EMAIL     = { value = var.superadmin_email }
     SUPERADMIN_NAME      = { value = var.superadmin_name }
     UPLOAD_DIR           = { value = "/tmp/uploads" }
+    UPLOAD_BACKEND       = { value = var.upload_backend }
     NODE_ENV             = { value = "production" }
     GOOGLE_CLIENT_ID     = { value = var.google_client_id }
     GOOGLE_CLIENT_SECRET = { value = var.google_client_secret }

@@ -1,5 +1,3 @@
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { Elysia } from "elysia";
 import {
   and,
@@ -26,6 +24,7 @@ import { db } from "../../db/client";
 import { flats, noticeAttachments, noticeReads, notices } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { recordAudit } from "../../lib/audit";
+import { getObject, objectResponse, putObject } from "../../lib/object-store";
 import { softDelete } from "../../lib/soft-delete";
 import { toApiIsoDateTime } from "../../lib/api-datetime";
 import {
@@ -328,14 +327,10 @@ export const noticeRoutes = new Elysia({ prefix: "/v1/notices" })
       throw new AppError(400, "too_many", "At most 5 media files per notice");
     }
 
-    await mkdir(env.uploadDir, { recursive: true });
     const attachmentId = crypto.randomUUID();
     const ext = file.name.includes(".") ? file.name.split(".").pop() : "bin";
     const rel = `${claims.tenantId}/notices/${params.id}/${attachmentId}.${ext}`;
-    await mkdir(join(env.uploadDir, claims.tenantId, "notices", params.id), {
-      recursive: true,
-    });
-    await Bun.write(join(env.uploadDir, rel), file);
+    const stored = await putObject(rel, file, contentType);
 
     await db.insert(noticeAttachments).values({
       id: attachmentId,
@@ -344,7 +339,7 @@ export const noticeRoutes = new Elysia({ prefix: "/v1/notices" })
       contentKind: isImage ? "image" : "video",
       contentType,
       blobPath: rel,
-      byteSize: file.size,
+      byteSize: stored.byteSize,
       createdBy: claims.sub,
       updatedBy: claims.sub,
     });
@@ -493,11 +488,12 @@ export const noticeMediaRoutes = new Elysia({ prefix: "/v1/notice-media" })
       .limit(1);
     if (!notice) throw new AppError(404, "not_found", "Media not found");
     await assertCanAccessNoticeMedia(claims, notice);
-    const file = Bun.file(join(env.uploadDir, att.blobPath));
-    if (!(await file.exists())) {
+    const obj = await getObject(att.blobPath);
+    if (!obj) {
       throw new AppError(404, "not_found", "File missing");
     }
-    return new Response(file, {
-      headers: { "Content-Type": att.contentType },
+    return objectResponse({
+      ...obj,
+      contentType: att.contentType || obj.contentType,
     });
   });

@@ -96,7 +96,7 @@ Consent / branding (Google Auth platform):
 - Homepage / privacy / terms: Client App on Render (`/`, `/privacy`, `/terms`)
 - Authorized domain: `engineersbay.in` only (do **not** add `onrender.com`; add `societyhub.in` after that domain exists)
 - Scopes: `openid`, `email`, `profile` only
-- Publishing: **Testing** + test users until Play is live; then Publish
+- Publishing: **Publish the consent screen before a large resident share.** While status is **Testing**, only listed test users can use Google Sign-In. Add every resident Gmail under Audience → Test users, or click **Publish app** (privacy + terms already live on the Client App). People without Gmail must use a starting PIN from the office.
 
 ### 4.2 OAuth clients
 
@@ -492,7 +492,11 @@ Do **not** create production RG until staging UAT is green.
 - [x] GitHub environment `prod` + mobile keystore / Play upload secrets
 - [x] Preview CI green on `main` (Render Hobby)
 - [x] Hosted API `/health` ok (`https://societyhub-api-ece6.onrender.com`)
-- [ ] OTP login on hosted Client App (confirm after `DEV_AUTH=false`)
+- [x] OTP login on hosted Client App with `DEV_AUTH=false` (no `devCode` in responses)
+- [ ] Google OAuth consent **Published**, or every resident Gmail added as a test user
+- [ ] Starting PIN set for residents without Gmail
+- [ ] Security role assigned to gate staff; vehicle plates loaded
+- [x] Uploads use durable `UPLOAD_BACKEND=database` on Render (survives free-tier restarts)
 - [x] Play Console account (personal, Engineers Bay)
 - [x] Play app + AAB on **internal** track (`1.0.5+6`; next upload `1.0.6+7` for Google error 10)
 - [ ] Confirm Google Sign-In on a **Play internal** install (wait after PQC client; add consent testers if needed)

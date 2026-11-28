@@ -1,4 +1,5 @@
 import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { hashPin } from "@society-hub/auth";
 import {
   normalizeRegistrationNumber,
   type ResidentStatus,
@@ -59,6 +60,8 @@ export type OnboardResidentInput = {
   adultCount?: number;
   childCount?: number;
   seniorCitizenCount?: number;
+  /** Optional starting PIN for residents who sign in without Google. */
+  pin?: string;
 };
 
 export type OnboardResidentResult = {
@@ -233,13 +236,20 @@ export async function onboardResidentIntoTenant(
     const nameChanged = ownerUser.name !== input.name;
     const emailChanged = (ownerUser.email ?? null) !== email;
     const phoneChanged = (ownerUser.phone ?? null) !== phone;
-    if (nameChanged || emailChanged || phoneChanged) {
+    const pinFields = input.pin
+      ? {
+          pinHash: await hashPin(input.pin),
+          pinUpdatedAt: toMysqlDateTime(new Date()),
+        }
+      : {};
+    if (nameChanged || emailChanged || phoneChanged || input.pin) {
       await db
         .update(users)
         .set({
           name: input.name,
           email,
           phone,
+          ...pinFields,
           updatedBy: input.actorUserId,
         })
         .where(eq(users.id, userId));
@@ -268,6 +278,12 @@ export async function onboardResidentIntoTenant(
     }
 
     userId = existing?.id;
+    const pinFields = input.pin
+      ? {
+          pinHash: await hashPin(input.pin),
+          pinUpdatedAt: toMysqlDateTime(new Date()),
+        }
+      : {};
     if (!userId) {
       userId = crypto.randomUUID();
       await db.insert(users).values({
@@ -275,6 +291,7 @@ export async function onboardResidentIntoTenant(
         phone,
         name: input.name,
         email,
+        ...pinFields,
         createdBy: input.actorUserId,
         updatedBy: input.actorUserId,
       });
@@ -285,13 +302,14 @@ export async function onboardResidentIntoTenant(
       const nameChanged = existing?.name !== input.name;
       const emailChanged = (existing?.email ?? null) !== nextEmail;
       const phoneChanged = (existing?.phone ?? null) !== nextPhone;
-      if (nameChanged || emailChanged || phoneChanged) {
+      if (nameChanged || emailChanged || phoneChanged || input.pin) {
         await db
           .update(users)
           .set({
             name: input.name,
             email: nextEmail,
             phone: nextPhone,
+            ...pinFields,
             updatedBy: input.actorUserId,
           })
           .where(eq(users.id, userId));
