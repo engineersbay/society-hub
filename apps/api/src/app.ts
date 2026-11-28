@@ -62,6 +62,7 @@ import {
   vendorRoutes,
   visitorRoutes,
 } from "./modules/misc/routes";
+import { vehicleRoutes } from "./modules/vehicles/routes";
 import {
   communicationAdminRoutes,
   whatsappSettingsRoutes,
@@ -183,6 +184,7 @@ export function createApp() {
     .use(householdRoutes)
     .use(visitorRoutes)
     .use(gateRoutes)
+    .use(vehicleRoutes)
     .use(parkingRoutes)
     .use(bookingRoutes)
     .use(assetRoutes)

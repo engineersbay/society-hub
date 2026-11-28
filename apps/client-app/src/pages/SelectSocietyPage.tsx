@@ -21,6 +21,8 @@ function roleLabel(role: Role | string) {
       return "Cashier";
     case "committee":
       return "Committee";
+    case "security":
+      return "Security";
     case "tenant":
       return "Tenant";
     default:

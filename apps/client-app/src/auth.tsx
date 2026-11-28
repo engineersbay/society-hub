@@ -22,6 +22,7 @@ const ALLOWED_ROLES: Role[] = [
   "treasurer",
   "cashier",
   "committee",
+  "security",
   "resident",
   "tenant",
 ];

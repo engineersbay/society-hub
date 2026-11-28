@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+  canOperateGate,
+  canSeeVehicleOwner,
   canUseAdminMode,
   collapseMembershipsByTenant,
   hashToken,
@@ -35,6 +37,13 @@ describe("auth-helpers", () => {
     expect(canUseAdminMode("treasurer")).toBe(true);
     expect(canUseAdminMode("superadmin")).toBe(true);
     expect(canUseAdminMode("resident")).toBe(false);
+    expect(canUseAdminMode("security")).toBe(false);
+    expect(isSocietyStaffRole("security")).toBe(false);
+    expect(canSeeVehicleOwner("security")).toBe(true);
+    expect(canSeeVehicleOwner("resident")).toBe(false);
+    expect(canOperateGate("security")).toBe(true);
+    expect(canOperateGate("resident")).toBe(false);
+    expect(pickDefaultRole(["resident", "security"])).toBe("security");
     expect(normalizeRole("admin")).toBe("chairperson");
     expect(pickDefaultRole(["chairperson", "superadmin"])).toBe("superadmin");
     expect(pickDefaultRole(["resident", "chairperson"])).toBe("chairperson");

@@ -1,12 +1,12 @@
-import { and, asc, eq, isNotNull, ne } from "drizzle-orm";
-import type {
-  ResidentStatus,
-  ResidentType,
-  ResidentVehicleDto,
-  ResidentVehicleKind,
-  UserDto,
+import { and, asc, eq, isNotNull } from "drizzle-orm";
+import {
+  normalizeRegistrationNumber,
+  type ResidentStatus,
+  type ResidentType,
+  type ResidentVehicleDto,
+  type ResidentVehicleKind,
+  type UserDto,
 } from "@society-hub/types";
-import { vehicleParkingQuotaMessage } from "@society-hub/types";
 import { db } from "../../db/client";
 import {
   flats,
@@ -580,51 +580,14 @@ function resolveOnboardVehicles(
   ];
 }
 
-export async function assertHouseholdVehicleQuota(opts: {
+/** Parking-slot labels stay informational. A plate is saved even past the included count. */
+export async function assertHouseholdVehicleQuota(_opts: {
   tenantId: string;
   flatId: string;
   userId: string;
   incoming: OnboardVehicleInput[];
 }) {
-  if (!opts.incoming.length) return;
-  const others = await db
-    .select({
-      kind: residentVehicles.kind,
-      parkingPurchased: residentVehicles.parkingPurchased,
-    })
-    .from(residentVehicles)
-    .innerJoin(
-      residents,
-      and(
-        eq(residents.userId, residentVehicles.userId),
-        eq(residents.tenantId, residentVehicles.tenantId),
-      ),
-    )
-    .where(
-      and(
-        eq(residentVehicles.tenantId, opts.tenantId),
-        eq(residents.flatId, opts.flatId),
-        eq(residentVehicles.isDeleted, false),
-        eq(residents.isDeleted, false),
-        ne(residents.userId, opts.userId),
-      ),
-    )
-    .orderBy(asc(residentVehicles.sortOrder));
-  const combined = [
-    ...others.map((row) => ({
-      kind: row.kind as ResidentVehicleKind,
-      parkingPurchased: Boolean(row.parkingPurchased),
-    })),
-    ...opts.incoming,
-  ];
-  const message = vehicleParkingQuotaMessage(combined);
-  if (message) {
-    throw new AppError(
-      400,
-      "parking_quota",
-      `${message}. Included parking is per flat, across all family members.`,
-    );
-  }
+  return;
 }
 
 export function primaryVehicleNumber(vehicles: OnboardVehicleInput[] | undefined) {
@@ -781,9 +744,10 @@ export async function replaceResidentVehicles(opts: {
       tenantId: opts.tenantId,
       userId: opts.userId,
       kind: v.kind,
-      registrationNumber: v.registrationNumber?.trim()
-        ? v.registrationNumber.trim().toUpperCase()
-        : null,
+      registrationNumber: (() => {
+        const plate = normalizeRegistrationNumber(v.registrationNumber ?? "");
+        return plate || null;
+      })(),
       parkingPurchased: Boolean(v.parkingPurchased),
       parkingSlot: v.parkingSlot?.trim() || null,
       sortOrder: i,

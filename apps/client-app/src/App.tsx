@@ -16,6 +16,9 @@ import { NoticesPage } from "./pages/NoticesPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { VisitorsPage } from "./pages/VisitorsPage";
 import { GatePage } from "./pages/GatePage";
+import { CheckVehiclePage } from "./pages/CheckVehiclePage";
+import { MyVehiclesPage } from "./pages/MyVehiclesPage";
+import { SetPinPage } from "./pages/SetPinPage";
 import { ParkingPage } from "./pages/ParkingPage";
 import { BookingsPage } from "./pages/BookingsPage";
 import { OnboardPage } from "./pages/OnboardPage";
@@ -80,6 +83,9 @@ export function App() {
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="visitors" element={<VisitorsPage />} />
         <Route path="gate" element={<GatePage />} />
+        <Route path="vehicles/check" element={<CheckVehiclePage />} />
+        <Route path="vehicles" element={<MyVehiclesPage />} />
+        <Route path="set-pin" element={<SetPinPage />} />
         <Route path="parking" element={<ParkingPage />} />
         <Route path="bookings" element={<BookingsPage />} />
         <Route path="residents" element={<ResidentsPage />} />

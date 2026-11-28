@@ -266,7 +266,9 @@ Per-society profile for a user: structured emergency contact
 - `user_id` + `tenant_id` — the onboarded resident
 - `kind`: `two_wheeler` | `four_wheeler`
 - `registration_number` nullable — CSV count-only import may omit plates
-- `parking_purchased` — required true when this vehicle is beyond the included quota for the **flat** (2 two-wheelers and 1 four-wheeler, counted across all family members)
+- `parking_purchased` — informational label when this vehicle is beyond the included parking count (2 two-wheelers and 1 four-wheeler). It does not block saving the plate or gate entry
+- Index `resident_vehicles_tenant_plate_idx` on (`tenant_id`, `registration_number`) for the typed entry check
+- `user_roles.role` and `invitations.role` include `security` (gate vehicle check and visitor pass only)
 - `parking_slot` optional label for that vehicle
 - `sort_order` — display / quota order (first N of each kind on the flat use included parking)
 

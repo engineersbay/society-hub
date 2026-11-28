@@ -25,8 +25,8 @@ export function VehicleFields({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-medium">{label}</p>
         <p className="text-[11px] text-black/50">
-          This flat has {included} included {noun} slot{included === 1 ? "" : "s"} left.
-          Extra vehicles need purchased parking.
+          This flat has {included} included {noun} slot{included === 1 ? "" : "s"}.
+          Extra vehicles are still registered and allowed to enter.
           {registrationOptional ? " Registration is optional." : ""}
         </p>
       </div>

@@ -1,9 +1,14 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { hashPin } from "@society-hub/auth";
 import type { TeamMemberDto } from "@society-hub/types";
 import { db } from "../../db/client";
 import { societies, userRoles, users } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { ActivityType, recordActivity } from "../../lib/audit";
+
+function nowMysql() {
+  return new Date().toISOString().replace("T", " ").replace("Z", "");
+}
 
 export const SOCIETY_STAFF_ROLES = [
   "chairperson",
@@ -12,6 +17,7 @@ export const SOCIETY_STAFF_ROLES = [
   "treasurer",
   "cashier",
   "committee",
+  "security",
 ] as const;
 
 export type TeamIdentity = {
@@ -19,6 +25,7 @@ export type TeamIdentity = {
   phone?: string;
   name?: string;
   role?: (typeof SOCIETY_STAFF_ROLES)[number];
+  pin?: string;
 };
 
 export function normalizeStaffRole(
@@ -96,10 +103,24 @@ export async function upsertTeamUser(
       email: parsed.email?.toLowerCase() ?? null,
       phone: parsed.phone ?? null,
       name: parsed.name ?? null,
+      ...(parsed.pin
+        ? { pinHash: await hashPin(parsed.pin), pinUpdatedAt: nowMysql() }
+        : {}),
       createdBy: actorId,
       updatedBy: actorId,
     });
     return userId;
+  }
+
+  if (parsed.pin) {
+    await db
+      .update(users)
+      .set({
+        pinHash: await hashPin(parsed.pin),
+        pinUpdatedAt: nowMysql(),
+        updatedBy: actorId,
+      })
+      .where(eq(users.id, userId));
   }
 
   if (parsed.name || parsed.phone || parsed.email) {

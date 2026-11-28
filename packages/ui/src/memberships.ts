@@ -9,6 +9,7 @@ const ROLE_PREFERENCE: Role[] = [
   "treasurer",
   "cashier",
   "committee",
+  "security",
   "resident",
   "tenant",
 ];

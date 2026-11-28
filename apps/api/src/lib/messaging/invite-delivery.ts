@@ -17,12 +17,12 @@ export type InviteDeliveryResult = {
   whatsapp?: { ok: boolean; error?: string };
 };
 
-function inviteLink(token: string) {
+export function inviteLink(token: string) {
   const base =
     process.env.PUBLIC_APP_URL ??
     process.env.VITE_APP_ORIGIN ??
     "http://app.localhost:5173";
-  return `${base.replace(/\/$/, "")}/login?invite=${encodeURIComponent(token)}`;
+  return `${base.replace(/\/$/, "")}/accept-invite?token=${encodeURIComponent(token)}`;
 }
 
 export async function deliverResidentInvite(

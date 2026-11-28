@@ -201,7 +201,7 @@ describe("validation schemas", () => {
         ],
       }).vehicles,
     ).toHaveLength(3);
-    expect(() =>
+    expect(
       onboardResidentSchema.parse({
         name: "Ravi",
         phone: "7777777777",
@@ -212,9 +212,9 @@ describe("validation schemas", () => {
           { kind: "two_wheeler", registrationNumber: "MH12TW0002" },
           { kind: "two_wheeler", registrationNumber: "MH12TW0003" },
         ],
-      }),
-    ).toThrow();
-    expect(() =>
+      }).vehicles,
+    ).toHaveLength(3);
+    expect(
       onboardResidentSchema.parse({
         name: "Ravi",
         phone: "7777777777",
@@ -224,8 +224,8 @@ describe("validation schemas", () => {
           { kind: "four_wheeler", registrationNumber: "MH12FW0001" },
           { kind: "four_wheeler", registrationNumber: "MH12FW0002" },
         ],
-      }),
-    ).toThrow();
+      }).vehicles,
+    ).toHaveLength(2);
     expect(
       onboardResidentSchema.parse({
         name: "Ravi",

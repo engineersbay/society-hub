@@ -152,6 +152,7 @@ export const userRoles = mysqlTable(
       "treasurer",
       "cashier",
       "committee",
+      "security",
       "resident",
       "tenant",
     ]).notNull(),
@@ -411,6 +412,7 @@ export const invitations = mysqlTable(
       "treasurer",
       "cashier",
       "committee",
+      "security",
       "resident",
       "tenant",
     ]).notNull(),
@@ -486,6 +488,7 @@ export const residentVehicles = mysqlTable(
   },
   (t) => [
     index("resident_vehicles_tenant_user_idx").on(t.tenantId, t.userId),
+    index("resident_vehicles_tenant_plate_idx").on(t.tenantId, t.registrationNumber),
   ],
 );
 
