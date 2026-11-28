@@ -228,6 +228,34 @@ describe("api integration", () => {
     expect(pinLogin.ok).toBe(true);
   });
 
+  test("set pin and login with email + pin", async () => {
+    const session = await passwordLogin(
+      "superadmin@societyhub.local",
+      "Test@1234",
+    );
+    const setPin = await fetch(`${base}/v1/auth/pin`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.tokens.accessToken}`,
+      },
+      body: JSON.stringify({ pin: "2468" }),
+    });
+    expect(setPin.status).toBe(200);
+
+    const pinLogin = await fetch(`${base}/v1/auth/pin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: "superadmin@societyhub.local",
+        pin: "2468",
+      }),
+    });
+    expect(pinLogin.status).toBe(200);
+    const body = (await pinLogin.json()) as { user: { email: string | null } };
+    expect(body.user.email).toBe("superadmin@societyhub.local");
+  });
+
   test("refresh and logout", async () => {
     const session = await passwordLogin(
       "superadmin@societyhub.local",

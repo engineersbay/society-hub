@@ -701,6 +701,16 @@ describe("society & resident management", () => {
         email: uniqueEmail("flatowner"),
         flatId,
         residentType: "owner",
+        emergencyContact: "9999888777",
+        adultCount: 2,
+        childCount: 1,
+        seniorCitizenCount: 1,
+        vehicles: [
+          {
+            kind: "four_wheeler",
+            registrationNumber: `MH12ZZ${String(seq).padStart(4, "0")}`,
+          },
+        ],
       }),
     });
 
@@ -709,6 +719,12 @@ describe("society & resident management", () => {
     });
     expect(ownerOccupied.body.occupancyStatus).toBe("owner_occupied");
     expect(ownerOccupied.body.primaryOwner?.name).toBe("Flat Owner");
+    expect(ownerOccupied.body.primaryOwner?.phone).toBe(ownerPhone);
+    expect(ownerOccupied.body.adultCount).toBe(2);
+    expect(ownerOccupied.body.childCount).toBe(1);
+    expect(ownerOccupied.body.seniorCitizenCount).toBe(1);
+    expect(ownerOccupied.body.ownerEmergencyContact).toBe("9999888777");
+    expect(ownerOccupied.body.vehicles.length).toBeGreaterThanOrEqual(1);
 
     await api("/v1/admin/residents", {
       method: "POST",

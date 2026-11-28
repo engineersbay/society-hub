@@ -185,7 +185,31 @@ export function FlatDetailPage() {
               <ShDetailItem label="Occupancy" testId="flat-occupancy">
                 {OCCUPANCY_LABELS[flat.occupancyStatus]}
               </ShDetailItem>
-              <ShDetailItem label="Active occupants">
+              <ShDetailItem label="Owner">
+                {flat.primaryOwner?.name ?? "—"}
+              </ShDetailItem>
+              <ShDetailItem label="Owner phone">
+                {flat.primaryOwner?.phone ?? "—"}
+              </ShDetailItem>
+              <ShDetailItem label="Owner email">
+                {flat.primaryOwner?.email ?? "—"}
+              </ShDetailItem>
+              <ShDetailItem label="Emergency contact" testId="flat-emergency-contact">
+                {flat.ownerEmergencyContact ?? "—"}
+              </ShDetailItem>
+              <ShDetailItem label="People in flat" testId="flat-household-counts">
+                {flat.adultCount + flat.childCount + flat.seniorCitizenCount} total
+                {" · "}
+                {flat.adultCount} adult
+                {flat.adultCount === 1 ? "" : "s"}
+                {" · "}
+                {flat.childCount} child
+                {flat.childCount === 1 ? "" : "ren"}
+                {" · "}
+                {flat.seniorCitizenCount} senior
+                {flat.seniorCitizenCount === 1 ? "" : "s"}
+              </ShDetailItem>
+              <ShDetailItem label="App users on flat">
                 {activeOccupants.length}
               </ShDetailItem>
               <ShDetailItem label="Vehicles">{flat.vehicles.length}</ShDetailItem>

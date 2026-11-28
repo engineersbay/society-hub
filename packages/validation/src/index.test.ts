@@ -85,6 +85,10 @@ describe("validation schemas", () => {
     expect(
       loginPinSchema.parse({ phone: "8888888888", pin: "123456" }).pin,
     ).toBe("123456");
+    expect(
+      loginPinSchema.parse({ email: "resident@example.com", pin: "1234" }).email,
+    ).toBe("resident@example.com");
+    expect(() => loginPinSchema.parse({ pin: "1234" })).toThrow();
   });
 
   test("loginPasswordSchema", () => {

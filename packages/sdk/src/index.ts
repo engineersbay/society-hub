@@ -178,12 +178,17 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
         { method: "POST", body: JSON.stringify({ phone, code }) },
         false,
       ),
-    loginPin: (phone: string, pin: string) =>
-      request<{ user: UserDto; tokens: AuthTokens; memberships?: MembershipDto[] }>(
+    loginPin: (phoneOrEmail: string, pin: string) => {
+      const login = phoneOrEmail.trim();
+      const body = login.includes("@")
+        ? { email: login, pin }
+        : { phone: login, pin };
+      return request<{ user: UserDto; tokens: AuthTokens; memberships?: MembershipDto[] }>(
         "/v1/auth/pin/login",
-        { method: "POST", body: JSON.stringify({ phone, pin }) },
+        { method: "POST", body: JSON.stringify(body) },
         false,
-      ),
+      );
+    },
     loginPassword: (email: string, password: string) =>
       request<{ user: UserDto; tokens: AuthTokens; memberships?: MembershipDto[] }>(
         "/v1/auth/password/login",

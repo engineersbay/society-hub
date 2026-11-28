@@ -18,10 +18,23 @@ export const setPinSchema = z.object({
   pin: z.string().regex(/^\d{4,6}$/),
 });
 
-export const loginPinSchema = z.object({
-  phone: z.string().min(10).max(15),
-  pin: z.string().regex(/^\d{4,6}$/),
-});
+export const loginPinSchema = z
+  .object({
+    phone: z.string().min(10).max(15).optional(),
+    email: z.string().trim().email().optional(),
+    pin: z.string().regex(/^\d{4,6}$/),
+  })
+  .superRefine((value, ctx) => {
+    const phone = value.phone?.trim();
+    const email = value.email?.trim();
+    if (!phone && !email) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Phone or email is required",
+        path: ["phone"],
+      });
+    }
+  });
 
 export const loginPasswordSchema = z.object({
   email: z.string().email().max(200),

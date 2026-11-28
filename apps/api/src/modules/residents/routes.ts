@@ -133,6 +133,25 @@ async function getResidentVerifierName(userId: string) {
   return row?.name ?? null;
 }
 
+function formatEmergencyContact(profile: {
+  emergencyContactName: string | null;
+  emergencyContactRelation: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContact: string | null;
+} | null): string | null {
+  if (!profile) return null;
+  const phone =
+    profile.emergencyContactPhone?.trim() ||
+    profile.emergencyContact?.trim() ||
+    "";
+  const name = profile.emergencyContactName?.trim() || "";
+  const relation = profile.emergencyContactRelation?.trim() || "";
+  if (!phone && !name) return null;
+  const who = [name, relation].filter(Boolean).join(" · ");
+  if (who && phone) return `${who}: ${phone}`;
+  return who || phone || null;
+}
+
 async function buildFlatDetail(
   tenantId: string,
   flatId: string,
@@ -148,6 +167,10 @@ async function buildFlatDetail(
   const isActive = (o: (typeof occupants)[number]) => o.status === "active";
   const owners = occupants.filter((o) => o.residentType === "owner" && isActive(o));
   const tenants = occupants.filter((o) => o.residentType === "tenant" && isActive(o));
+  const primaryOwner = owners.find((o) => o.isPrimary) ?? owners[0] ?? null;
+  const ownerProfile = primaryOwner
+    ? await getProfileRow(tenantId, primaryOwner.userId)
+    : null;
   return {
     id: flat.id,
     number: flat.number,
@@ -157,10 +180,14 @@ async function buildFlatDetail(
     buildingName: flat.buildingName,
     floor: flat.floor,
     parkingSlot: flat.parkingSlot,
+    adultCount: flat.adultCount ?? 0,
+    childCount: flat.childCount ?? 0,
+    seniorCitizenCount: flat.seniorCitizenCount ?? 0,
     details: parseDetails(flat.detailsJson),
     occupancyStatus: deriveOccupancy(occupants),
-    primaryOwner: owners.find((o) => o.isPrimary) ?? owners[0] ?? null,
-    coOwners: owners.filter((o) => !o.isPrimary),
+    primaryOwner,
+    ownerEmergencyContact: formatEmergencyContact(ownerProfile),
+    coOwners: owners.filter((o) => o !== primaryOwner),
     tenants,
     currentOccupants: occupants,
     vehicles,
