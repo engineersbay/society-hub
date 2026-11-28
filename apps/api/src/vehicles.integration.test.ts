@@ -175,4 +175,14 @@ describe("vehicle entry", () => {
     const res = await fetch(`${base}/v1/vehicles/check?q=MH12E0001`);
     expect(res.status).toBe(401);
   });
+
+  test("a number shorter than 4 characters is rejected", async () => {
+    const resident = await otpLogin("8888888888");
+    const res = await fetch(`${base}/v1/vehicles/check?q=A1`, {
+      headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code: string };
+    expect(body.code).toBe("invalid_plate");
+  });
 });
