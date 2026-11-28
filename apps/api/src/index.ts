@@ -1,5 +1,6 @@
 import { env } from "./config";
 import { createApp } from "./app";
+import { ensurePlatformAdmins } from "./db/ensure-platform-admins";
 import { applyMigrations } from "./db/migrate";
 import { startCommunicationWorker } from "./lib/messaging/worker";
 
@@ -13,6 +14,7 @@ async function main() {
     `SocietyHub API listening on http://0.0.0.0:${app.server?.port} (OpenAPI /docs)`,
   );
   await applyMigrations();
+  await ensurePlatformAdmins();
   startCommunicationWorker();
 }
 
