@@ -188,11 +188,7 @@ export function LoginPage() {
       const res = await login();
       try {
         setSession(res.user, res.tokens);
-        if (mode === "google" && !res.user.hasPin) {
-          navigate("/set-pin", { replace: true });
-        } else {
-          navigate("/select-society", { replace: true });
-        }
+        navigate(res.user.hasPin ? "/select-society" : "/set-pin", { replace: true });
       } catch {
         setError("This account cannot use the Client App.");
       }
@@ -217,7 +213,9 @@ export function LoginPage() {
       </div>
     );
   }
-  if (user) return <Navigate to="/select-society" replace />;
+  if (user) {
+    return <Navigate to={user.hasPin ? "/select-society" : "/set-pin"} replace />;
+  }
 
   async function loginPassword(e: FormEvent) {
     e.preventDefault();
@@ -422,13 +420,15 @@ export function LoginPage() {
               <form className="mt-6 space-y-4" onSubmit={loginPin}>
                 <div>
                   <label className="label" htmlFor="phone-pin">
-                    Mobile *
+                    Mobile or email *
                   </label>
                   <input
                     id="phone-pin"
                     className="input"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Phone or onboarded Gmail"
+                    autoComplete="username"
                     required
                   />
                 </div>
@@ -443,9 +443,13 @@ export function LoginPage() {
                     inputMode="numeric"
                     value={pin}
                     onChange={(e) => setPin(e.target.value)}
+                    autoComplete="current-password"
                     required
                   />
                 </div>
+                <p className="text-center text-xs text-black/45">
+                  Use the PIN you set after Google sign-in, or the one the office gave you.
+                </p>
                 <button className="btn btn-primary w-full py-2.5" disabled={busy} type="submit">
                   Sign in with PIN
                 </button>

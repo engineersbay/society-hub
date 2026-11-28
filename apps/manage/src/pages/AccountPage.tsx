@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 export function AccountPage() {
   const { client, user, setSession } = useAuth();
   const [pin, setPin] = useState("");
+  const [pinConfirm, setPinConfirm] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -15,6 +16,11 @@ export function AccountPage() {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    if (pin !== pinConfirm) {
+      setError("PINs do not match.");
+      return;
+    }
+    const hadPin = Boolean(user?.hasPin);
     try {
       await client.setPin(pin);
       if (user) {
@@ -27,8 +33,9 @@ export function AccountPage() {
           },
         );
       }
-      setMessage("PIN saved.");
+      setMessage(hadPin ? "PIN updated." : "PIN saved.");
       setPin("");
+      setPinConfirm("");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.body.message : "Failed");
     }
@@ -116,8 +123,10 @@ export function AccountPage() {
       </section>
 
       <section className="card p-6">
-        <h2 className="font-semibold">PIN</h2>
-        <p className="mt-1 text-sm text-black/55">4–6 digits for quick mobile login.</p>
+        <h2 className="font-semibold">{user?.hasPin ? "Reset PIN" : "Set PIN"}</h2>
+        <p className="mt-1 text-sm text-black/55">
+          4–6 digits for quicker sign-in after Google.
+        </p>
         <form className="mt-4 space-y-3" onSubmit={savePin}>
           <div>
             <label className="label" htmlFor="pin">
@@ -129,13 +138,32 @@ export function AccountPage() {
               type="password"
               inputMode="numeric"
               pattern="\d{4,6}"
+              minLength={4}
+              maxLength={6}
               value={pin}
-              onChange={(e) => setPin(e.target.value)}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
               required
             />
           </div>
-          <button className="btn btn-ghost" type="submit">
-            Save PIN
+          <div>
+            <label className="label" htmlFor="pinConfirm">
+              Confirm PIN
+            </label>
+            <input
+              id="pinConfirm"
+              className="input"
+              type="password"
+              inputMode="numeric"
+              pattern="\d{4,6}"
+              minLength={4}
+              maxLength={6}
+              value={pinConfirm}
+              onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              required
+            />
+          </div>
+          <button className="btn btn-primary" type="submit">
+            {user?.hasPin ? "Save new PIN" : "Save PIN"}
           </button>
         </form>
       </section>

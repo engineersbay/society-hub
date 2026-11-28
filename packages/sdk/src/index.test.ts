@@ -40,10 +40,12 @@ describe("sdk client", () => {
     const client = createSocietyHubClient({ baseUrl: "http://api.test" });
     await client.verifyOtp("8888888888", "123456");
     await client.loginPin("8888888888", "1234");
+    await client.loginPin("resident@example.com", "1234");
     await client.loginGoogle("dev:8888888888");
     await client.loginPassword("a@b.com", "Test@1234");
     expect(paths).toEqual([
       "http://api.test/v1/auth/otp/verify",
+      "http://api.test/v1/auth/pin/login",
       "http://api.test/v1/auth/pin/login",
       "http://api.test/v1/auth/google",
       "http://api.test/v1/auth/password/login",

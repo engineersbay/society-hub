@@ -65,6 +65,14 @@ export function App() {
         }
       />
       <Route
+        path="/set-pin"
+        element={
+          <Protected>
+            <SetPinPage />
+          </Protected>
+        }
+      />
+      <Route
         path="/"
         element={
           <Protected>
@@ -85,7 +93,6 @@ export function App() {
         <Route path="gate" element={<GatePage />} />
         <Route path="vehicles/check" element={<CheckVehiclePage />} />
         <Route path="vehicles" element={<MyVehiclesPage />} />
-        <Route path="set-pin" element={<SetPinPage />} />
         <Route path="parking" element={<ParkingPage />} />
         <Route path="bookings" element={<BookingsPage />} />
         <Route path="residents" element={<ResidentsPage />} />

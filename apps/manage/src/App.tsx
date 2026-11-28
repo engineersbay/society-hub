@@ -6,6 +6,7 @@ import { SocietyOnboardPage } from "./pages/SocietyOnboardPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { AccountPage } from "./pages/AccountPage";
+import { SetPinPage } from "./pages/SetPinPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { SocietiesPage } from "./pages/SocietiesPage";
 import { SocietyDetailPage } from "./pages/SocietyDetailPage";
@@ -45,6 +46,14 @@ export function App() {
       <Route path="/onboard" element={<SocietyOnboardPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route
+        path="/set-pin"
+        element={
+          <Protected>
+            <SetPinPage />
+          </Protected>
+        }
+      />
       <Route
         path="/"
         element={

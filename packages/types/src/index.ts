@@ -452,8 +452,14 @@ export type FlatDetailDto = {
   floor: number | null;
   parkingSlot: string | null;
   details: Record<string, string> | null;
+  /** Household age-group counts for people living on the flat (FR-ONB-9). */
+  adultCount: number;
+  childCount: number;
+  seniorCitizenCount: number;
   occupancyStatus: FlatOccupancyStatus;
   primaryOwner: FlatOccupantDto | null;
+  /** Owner emergency / alternate contact (name · phone when set). */
+  ownerEmergencyContact: string | null;
   coOwners: FlatOccupantDto[];
   tenants: FlatOccupantDto[];
   currentOccupants: FlatOccupantDto[];

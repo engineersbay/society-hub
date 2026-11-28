@@ -105,6 +105,7 @@ export function AccountPage() {
   const { client, user, setSession } = useAuth();
   const isStaff = canUseAdminMode(user?.role);
   const [pin, setPin] = useState("");
+  const [pinConfirm, setPinConfirm] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -236,6 +237,11 @@ export function AccountPage() {
     e.preventDefault();
     setError(null);
     setMessage(null);
+    if (pin !== pinConfirm) {
+      setError("PINs do not match.");
+      return;
+    }
+    const hadPin = Boolean(user?.hasPin);
     try {
       await client.setPin(pin);
       if (user) {
@@ -248,8 +254,13 @@ export function AccountPage() {
           },
         );
       }
-      setMessage("PIN saved.");
+      setMessage(
+        hadPin
+          ? "PIN updated. Use it on the PIN tab next sign-in."
+          : "PIN saved. Use it on the PIN tab next sign-in.",
+      );
       setPin("");
+      setPinConfirm("");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.body.message : "Failed");
     }
@@ -812,25 +823,48 @@ export function AccountPage() {
               </button>
             </form>
             <form className="space-y-2.5" onSubmit={savePin}>
-              <h2 className="text-sm font-semibold">PIN</h2>
-              <p className="text-xs text-black/50">4–6 digits for quick mobile login.</p>
-              <div className="flex flex-wrap items-end gap-2">
-                <ShField label="New PIN" htmlFor="pin" className="min-w-[10rem] flex-1">
+              <h2 className="text-sm font-semibold">
+                {user?.hasPin ? "Reset PIN" : "Set PIN"}
+              </h2>
+              <p className="text-xs text-black/50">
+                4–6 digits. After Google sign-in, a PIN lets you open the app again without Google
+                each time. Use your phone or onboarded email on the PIN login tab.
+              </p>
+              <ShFormGrid>
+                <ShField label="New PIN" htmlFor="pin">
                   <input
                     id="pin"
                     className="input"
                     type="password"
                     inputMode="numeric"
                     pattern="\d{4,6}"
+                    minLength={4}
+                    maxLength={6}
                     value={pin}
-                    onChange={(e) => setPin(e.target.value)}
+                    onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     required
                   />
                 </ShField>
-                <button className="btn btn-ghost" type="submit">
-                  Save PIN
-                </button>
-              </div>
+                <ShField label="Confirm PIN" htmlFor="pinConfirm">
+                  <input
+                    id="pinConfirm"
+                    className="input"
+                    type="password"
+                    inputMode="numeric"
+                    pattern="\d{4,6}"
+                    minLength={4}
+                    maxLength={6}
+                    value={pinConfirm}
+                    onChange={(e) =>
+                      setPinConfirm(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    required
+                  />
+                </ShField>
+              </ShFormGrid>
+              <button className="btn btn-primary" type="submit">
+                {user?.hasPin ? "Save new PIN" : "Save PIN"}
+              </button>
             </form>
             {isStaff ? (
               <form className="space-y-2.5" onSubmit={submitSupport} data-testid="account-support-form">
