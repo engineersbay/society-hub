@@ -2,7 +2,6 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   INCLUDED_FOUR_WHEELER_PARKING,
   INCLUDED_TWO_WHEELER_PARKING,
-  vehicleParkingQuotaMessage,
   type FlatDto,
   type ParkingKind,
   type ParkingSlotDto,
@@ -35,7 +34,6 @@ import {
 } from "../lib/resident-csv";
 import {
   emptyVehicleRows,
-  householdVehiclesForQuota,
   remainingIncluded,
   toVehiclePayload,
   type VehicleDraft,
@@ -288,16 +286,6 @@ export function OnboardHouseholdForm({
       ...toVehiclePayload("two_wheeler", twoWheelers, remainingTw),
       ...toVehiclePayload("four_wheeler", fourWheelers, remainingFw),
     ];
-    const quotaError = vehicleParkingQuotaMessage([
-      ...householdVehiclesForQuota(selected ?? {}),
-      ...vehicles,
-    ]);
-    if (quotaError) {
-      setError(
-        `${quotaError}. Included parking is per flat, across all family members.`,
-      );
-      return;
-    }
     const editingOwner = isOwner && hasOwner;
     try {
       const res = await client.onboardResident({

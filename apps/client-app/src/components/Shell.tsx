@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { SocietyHubLogo } from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { canUseAdminMode, useAppMode } from "../app-mode";
+import { isSecurityRole } from "../lib/vehicle-access";
 import { Icon, type IconName } from "./icons";
 import { SocietySwitcher } from "./SocietySwitcher";
 
@@ -44,6 +45,7 @@ const adminSections: NavSection[] = [
     items: [
       { to: "/visitors", label: "Visitors", icon: "visitors" },
       { to: "/gate", label: "Gate", icon: "gate" },
+      { to: "/vehicles/check", label: "Check vehicle", icon: "search" },
       { to: "/parking", label: "Parking", icon: "parking" },
       { to: "/bookings", label: "Bookings", icon: "bookings" },
       { to: "/assets", label: "Assets", icon: "assets" },
@@ -63,7 +65,11 @@ const adminSections: NavSection[] = [
 const residentSections: NavSection[] = [
   {
     title: "Overview",
-    items: [{ to: "/dashboard", label: "Dashboard", icon: "dashboard" }],
+    items: [
+      { to: "/dashboard", label: "Dashboard", icon: "dashboard" },
+      { to: "/vehicles/check", label: "Check vehicle", icon: "search" },
+      { to: "/vehicles", label: "My vehicles", icon: "parking" },
+    ],
   },
   {
     title: "Complaints",
@@ -196,6 +202,16 @@ function ModeToggle() {
   );
 }
 
+const securitySections: NavSection[] = [
+  {
+    title: "Gate",
+    items: [
+      { to: "/vehicles/check", label: "Check vehicle", icon: "search" },
+      { to: "/gate", label: "Gate", icon: "gate" },
+    ],
+  },
+];
+
 const DEFAULT_BRAND = "#2F5D3A";
 
 function isHexColor(value: string | null | undefined): value is string {
@@ -213,8 +229,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, clearSession, client } = useAuth();
   const { mode } = useAppMode();
   const showToggle = canUseAdminMode(user?.role);
+  const security = isSecurityRole(user?.role);
   const effectiveMode = showToggle ? mode : "resident";
-  const baseSections = effectiveMode === "admin" ? adminSections : residentSections;
+  const baseSections = security
+    ? securitySections
+    : effectiveMode === "admin"
+      ? adminSections
+      : residentSections;
   const [enabledModules, setEnabledModules] = useState<Set<string> | null>(null);
   const [branding, setBranding] = useState<{
     enabled: boolean;
@@ -318,8 +339,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--gold)]"
             data-testid="app-view-label"
           >
-            {effectiveMode === "admin" ? "Admin view" : "Resident view"}
-            {user?.flatNumber && effectiveMode === "resident"
+            {security
+              ? "Security"
+              : effectiveMode === "admin"
+                ? "Admin view"
+                : "Resident view"}
+            {user?.flatNumber && effectiveMode === "resident" && !security
               ? ` · Flat ${user.flatNumber}`
               : ""}
           </p>
@@ -428,7 +453,11 @@ export function Shell() {
               SocietyHub
             </p>
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--gold)]">
-              {mode === "admin" ? "Admin view" : "Resident view"}
+              {isSecurityRole(user?.role)
+                ? "Security"
+                : mode === "admin"
+                  ? "Admin view"
+                  : "Resident view"}
             </p>
           </div>
           <NavLink
@@ -444,7 +473,11 @@ export function Shell() {
             className="rounded-md bg-[var(--mist)]/80 px-2.5 py-1 text-xs font-semibold text-[var(--leaf-dark)]"
             data-testid="app-view-chip"
           >
-            {mode === "admin" ? "Admin view" : "Resident view"}
+            {isSecurityRole(user?.role)
+              ? "Security"
+              : mode === "admin"
+                ? "Admin view"
+                : "Resident view"}
           </span>
           <div className="flex items-center gap-3">
             <span className="text-sm text-black/55">
@@ -465,10 +498,48 @@ export function Shell() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-4 lg:px-6 lg:py-5">
+        <main className="flex-1 px-4 py-4 pb-24 lg:px-6 lg:py-5 lg:pb-5">
           <Outlet />
         </main>
+        <PhoneBar security={isSecurityRole(user?.role)} />
       </div>
     </div>
+  );
+}
+
+function PhoneBar({ security }: { security: boolean }) {
+  const items: NavItem[] = security
+    ? [
+        { to: "/vehicles/check", label: "Check", icon: "search" },
+        { to: "/gate", label: "Gate", icon: "gate" },
+      ]
+    : [
+        { to: "/dashboard", label: "Home", icon: "dashboard" },
+        { to: "/vehicles/check", label: "Check", icon: "search" },
+        { to: "/complaints", label: "Complaints", icon: "complaints" },
+        { to: "/bills", label: "Bills", icon: "bills" },
+        { to: "/account", label: "Account", icon: "account" },
+      ];
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[var(--sand)] bg-[#fffdfb] lg:hidden"
+      data-testid="phone-bar"
+    >
+      {items.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          className={({ isActive }) =>
+            [
+              "flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium",
+              isActive ? "text-[var(--leaf-dark)]" : "text-black/45",
+            ].join(" ")
+          }
+        >
+          <Icon name={item.icon} className="h-5 w-5" />
+          {item.label}
+        </NavLink>
+      ))}
+    </nav>
   );
 }

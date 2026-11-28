@@ -17,6 +17,9 @@ export const SOCIETY_STAFF_ROLES: Role[] = [
   "committee",
 ];
 
+/** Gate staff who may check vehicles and visitor passes, without committee admin. */
+export const SECURITY_ROLES: Role[] = ["security"];
+
 export const RESIDENT_ROLES: Role[] = ["resident", "tenant"];
 
 export const PLATFORM_ROLES: Role[] = ["superadmin"];
@@ -28,6 +31,19 @@ export function normalizeRole(role: Role): Role {
 
 export function isSocietyStaffRole(role: Role) {
   return (SOCIETY_STAFF_ROLES as string[]).includes(role);
+}
+
+export function isSecurityRole(role: Role) {
+  return (SECURITY_ROLES as string[]).includes(role);
+}
+
+/** Staff and security may see flat, owner, and phone on a vehicle check. */
+export function canSeeVehicleOwner(role: Role) {
+  return isStaffRole(role) || isSecurityRole(role);
+}
+
+export function canOperateGate(role: Role) {
+  return isStaffRole(role) || isSecurityRole(role);
 }
 
 export function isPlatformRole(role: Role) {
@@ -60,6 +76,8 @@ export function pickDefaultRole(roles: Role[]): Role | undefined {
     normalized.includes(r),
   );
   if (staff) return staff;
+  const security = normalized.find((r) => isSecurityRole(r));
+  if (security) return security;
   return normalized.find((r) => isResidentLikeRole(r)) ?? normalized[0];
 }
 
@@ -95,6 +113,12 @@ export function requireRole(auth: AccessClaims, roles: Role[]) {
 export function requireSocietyStaff(auth: AccessClaims) {
   if (!isSocietyStaffRole(auth.role) && !isPlatformRole(auth.role)) {
     throw new AppError(403, "forbidden", "Society staff role required");
+  }
+}
+
+export function requireGateAccess(auth: AccessClaims) {
+  if (!canOperateGate(auth.role)) {
+    throw new AppError(403, "forbidden", "Gate access required");
   }
 }
 

@@ -45,6 +45,7 @@ import {
   authPlugin,
   isStaffRole,
   requireAuth,
+  requireGateAccess,
   requireSocietyStaff,
 } from "../../lib/auth-context";
 import { notifyUser } from "../../lib/notify";
@@ -382,7 +383,7 @@ export const gateRoutes = new Elysia({ prefix: "/v1/gate" })
   .use(authPlugin)
   .get("/pass/:passToken", async ({ auth, params }) => {
     const claims = requireAuth(auth);
-    requireSocietyStaff(claims);
+    requireGateAccess(claims);
     const [row] = await db
       .select({ visitor: visitors, flatNumber: flats.number })
       .from(visitors)
@@ -409,7 +410,7 @@ export const gateRoutes = new Elysia({ prefix: "/v1/gate" })
   })
   .post("/verify", async ({ auth, body }) => {
     const claims = requireAuth(auth);
-    requireSocietyStaff(claims);
+    requireGateAccess(claims);
     const parsed = gateVerifySchema.parse(body);
 
     let passToken = parsed.passToken;

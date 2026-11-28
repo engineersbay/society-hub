@@ -305,10 +305,9 @@ export function AccountPage() {
           fourWheelers,
         );
         if (quotaError) {
-          setProfileError(
-            `${quotaError}. Included parking is per flat, across all family members.`,
+          setProfileMessage(
+            "Extra vehicles are saved as extra parking. They are still registered with the society.",
           );
-          return;
         }
         const next = await client.updateProfile({
           emergencyContact: emergencyContact || null,

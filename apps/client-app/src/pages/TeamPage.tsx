@@ -37,6 +37,7 @@ export function TeamPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [pin, setPin] = useState("");
   const [role, setRole] = useState<StaffRole>("committee");
   const [editEmail, setEditEmail] = useState("");
   const [editPhone, setEditPhone] = useState("");
@@ -88,11 +89,17 @@ export function TeamPage() {
         phone: phone || undefined,
         name: name || undefined,
         role,
+        pin: pin || undefined,
       });
-      setMessage(`Added as ${role}. They can sign in with this mobile (OTP).`);
+      setMessage(
+        pin
+          ? `Added as ${role}. They can sign in with this mobile and PIN.`
+          : `Added as ${role}. They can sign in with Google, then set a PIN.`,
+      );
       setEmail("");
       setPhone("");
       setName("");
+      setPin("");
       await load();
     } catch (err) {
       setError(errMessage(err, "Failed to add team member"));
@@ -234,6 +241,19 @@ export function TeamPage() {
                   value={name}
                   data-testid="add-team-name"
                   onChange={(e) => setName(e.target.value)}
+                />
+              </ShField>
+              <ShField label="Starting PIN (optional)" htmlFor="team-pin">
+                <input
+                  id="team-pin"
+                  className="input"
+                  type="password"
+                  inputMode="numeric"
+                  pattern="\d{4,6}"
+                  placeholder="4–6 digits"
+                  value={pin}
+                  data-testid="add-team-pin"
+                  onChange={(e) => setPin(e.target.value)}
                 />
               </ShField>
               <ShField label="Role" htmlFor="team-role">

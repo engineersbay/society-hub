@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   INCLUDED_FOUR_WHEELER_PARKING,
   INCLUDED_TWO_WHEELER_PARKING,
+  normalizeRegistrationNumber,
   vehicleParkingQuotaMessage,
   vehiclesFromKindCount,
 } from "./index";
@@ -25,6 +26,11 @@ describe("parking quota helpers", () => {
       { kind: "four_wheeler", registrationNumber: null, parkingPurchased: false },
       { kind: "four_wheeler", registrationNumber: null, parkingPurchased: true },
     ]);
+  });
+
+  test("normalizeRegistrationNumber strips spaces and punctuation", () => {
+    expect(normalizeRegistrationNumber(" mh 43-anb 777 ")).toBe("MH43ANB777");
+    expect(normalizeRegistrationNumber("")).toBe("");
   });
 
   test("vehicleParkingQuotaMessage flags unpaid extras", () => {

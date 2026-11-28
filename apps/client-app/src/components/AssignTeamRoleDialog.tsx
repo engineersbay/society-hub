@@ -11,6 +11,7 @@ export const TEAM_ROLES = [
   { value: "treasurer", label: "Treasurer" },
   { value: "cashier", label: "Cashier" },
   { value: "committee", label: "Committee member" },
+  { value: "security", label: "Security" },
 ] as const;
 
 export type StaffRole = (typeof TEAM_ROLES)[number]["value"];
