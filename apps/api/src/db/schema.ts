@@ -488,6 +488,45 @@ export const residentProfiles = mysqlTable(
   ],
 );
 
+/** Resident self-service registry edits awaiting society staff approval. */
+export const profileChangeRequests = mysqlTable(
+  "profile_change_requests",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: char("user_id", { length: 36 }).notNull(),
+    residentId: char("resident_id", { length: 36 }),
+    flatId: char("flat_id", { length: 36 }),
+    kind: mysqlEnum("kind", [
+      "profile",
+      "household_add",
+      "household_update",
+      "household_remove",
+    ]).notNull(),
+    status: mysqlEnum("status", ["pending", "approved", "rejected"])
+      .notNull()
+      .default("pending"),
+    /** Validated proposal JSON — never stores document contents. */
+    proposedJson: text("proposed_json").notNull(),
+    reviewNote: varchar("review_note", { length: 500 }),
+    reviewedBy: char("reviewed_by", { length: 36 }),
+    reviewedAt: datetime("reviewed_at", { mode: "string", fsp: 3 }),
+    /** `'Y'` while status is pending — MySQL unique allows many NULL history rows. */
+    pendingKey: char("pending_key", { length: 1 }),
+    ...timestamps,
+  },
+  (t) => [
+    index("profile_change_requests_tenant_status_idx").on(t.tenantId, t.status),
+    index("profile_change_requests_tenant_user_idx").on(t.tenantId, t.userId),
+    uniqueIndex("profile_change_requests_pending_profile_uidx").on(
+      t.tenantId,
+      t.userId,
+      t.kind,
+      t.pendingKey,
+    ),
+  ],
+);
+
 export const residentVehicles = mysqlTable(
   "resident_vehicles",
   {

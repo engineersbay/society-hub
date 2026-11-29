@@ -33,6 +33,9 @@ export const ActivityType = {
   RESIDENT_MOVED_OUT: "resident.moved_out",
   RESIDENT_FAMILY_ADDED: "resident.family_added",
   RESIDENT_FAMILY_REMOVED: "resident.family_removed",
+  PROFILE_CHANGE_SUBMITTED: "profile_change.submitted",
+  PROFILE_CHANGE_APPROVED: "profile_change.approved",
+  PROFILE_CHANGE_REJECTED: "profile_change.rejected",
   DOCUMENT_UPLOADED: "document.uploaded",
   DOCUMENT_VIEWED: "document.viewed",
   DOCUMENT_VERIFIED: "document.verified",
@@ -59,6 +62,7 @@ export const AuditEntity = {
   FAMILY_MEMBER: "resident_family_member",
   INVITATION: "invitation",
   USER: "user",
+  PROFILE_CHANGE_REQUEST: "profile_change_request",
 } as const;
 
 export type ActivityTypeValue = (typeof ActivityType)[keyof typeof ActivityType];
