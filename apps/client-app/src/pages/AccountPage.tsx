@@ -209,20 +209,24 @@ export function AccountPage() {
     setFamilyError(null);
     setFamilyMessage(null);
     setFamilyBusy(true);
+    const phone = draft.phone.trim() || null;
+    const email = draft.email.trim() || null;
     try {
       const res = draft.userId
         ? await client.updateHouseholdMember(draft.userId, {
             name: draft.name,
-            phone: draft.phone,
-            email: draft.email || null,
+            phone,
+            email,
           })
         : await client.addHouseholdMember({
             name: draft.name,
-            phone: draft.phone,
-            email: draft.email || null,
+            phone,
+            email,
           });
       setFamilyMessage(
-        `${draft.userId ? "Updated" : "Added"} ${res.user.name ?? res.user.phone}. They can log in with this number and raise complaints.`,
+        phone
+          ? `${draft.userId ? "Updated" : "Added"} ${res.user.name ?? phone}. They can log in with this number and raise complaints.`
+          : `${draft.userId ? "Updated" : "Added"} ${res.user.name ?? "family member"} (no login — name only).`,
       );
       setHousehold(await client.listHouseholdMembers());
     } catch (err) {

@@ -81,6 +81,7 @@ export {
 } from "./flat-picker";
 export {
   assignableParkingSlots,
+  compareParkingSlots,
   isParkingAssignable,
   otherAssignedParkingSlots,
   parkingKindLabel,

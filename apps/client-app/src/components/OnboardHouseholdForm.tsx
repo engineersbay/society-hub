@@ -28,8 +28,7 @@ import { HouseholdOwnerFields } from "./HouseholdOwnerFields";
 import { PngGasFields } from "./PngGasFields";
 import { VehicleFields } from "./VehicleFields";
 import {
-  mapResidentCsvRows,
-  parseCsv,
+  mapAnyResidentCsv,
   type ResidentCsvRow,
 } from "../lib/resident-csv";
 import {
@@ -351,8 +350,7 @@ export function OnboardHouseholdForm({
     if (!file) return;
     try {
       const text = await file.text();
-      const raw = parseCsv(text);
-      const mapped = mapResidentCsvRows(raw);
+      const mapped = mapAnyResidentCsv(text);
       setPreviewParseErrors(mapped.errors);
       setPreviewRows(mapped.rows);
       setPreviewFileName(file.name);
@@ -738,8 +736,11 @@ export function OnboardHouseholdForm({
             Bulk import (CSV)
           </summary>
           <p className="mt-2 mb-2 text-[11px] leading-snug text-black/50">
-            Match by phone. First person on a flat is the owner; later rows are family.
-            Choose a CSV to review rows in a grid, then import.
+            Upsert by phone: new rows are created; existing phones update name,
+            contact, vehicles, and parking. First person on a vacant flat is the
+            owner; later rows are family (or tenant when Google Form rent fields
+            are filled). Accepts the native SocietyHub CSV template or a Keshav
+            Heights Google Form export. Review the grid, then import.
           </p>
           <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <a

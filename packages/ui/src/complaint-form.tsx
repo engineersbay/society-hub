@@ -44,7 +44,7 @@ export function ComplaintPhotoDropzone({
 
   return (
     <div className="sh-photo-field">
-      <p className="sh-underline-label">{label}</p>
+      {label ? <p className="sh-underline-label mb-2">{label}</p> : null}
       <label className="sh-photo-drop" htmlFor={id}>
         <input
           id={id}

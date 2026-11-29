@@ -38,7 +38,8 @@ export type OnboardResidentInput = {
   tenantId: string;
   actorUserId: string;
   name: string;
-  phone: string;
+  /** Digits or empty — minors may have no mobile. */
+  phone?: string | null;
   email?: string | null;
   flatId: string;
   floor?: number | null;
@@ -104,7 +105,8 @@ export async function onboardResidentIntoTenant(
   });
 
   const email = input.email?.toLowerCase()?.trim() || null;
-  const phone = input.phone.replace(/\D/g, "");
+  const phoneDigits = (input.phone ?? "").replace(/\D/g, "");
+  const phone = phoneDigits.length > 0 ? phoneDigits : null;
 
   const [currentOwner] = await db
     .select({ userId: residents.userId })
@@ -148,17 +150,19 @@ export async function onboardResidentIntoTenant(
     if (!target) {
       throw new AppError(404, "resident_not_found", "Family member not found on this flat");
     }
-    const [phoneUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.phone, phone), eq(users.isDeleted, false)))
-      .limit(1);
-    if (phoneUser && phoneUser.id !== target.id) {
-      throw new AppError(
-        409,
-        "phone_taken",
-        "This mobile is already used by another person.",
-      );
+    if (phone) {
+      const [phoneUser] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.phone, phone), eq(users.isDeleted, false)))
+        .limit(1);
+      if (phoneUser && phoneUser.id !== target.id) {
+        throw new AppError(
+          409,
+          "phone_taken",
+          "This mobile is already used by another person.",
+        );
+      }
     }
     if (email) {
       const [emailOwner] = await db
@@ -206,17 +210,19 @@ export async function onboardResidentIntoTenant(
     if (!ownerUser) {
       throw new AppError(404, "owner_not_found", "Owner account was not found");
     }
-    const [phoneUser] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.phone, phone), eq(users.isDeleted, false)))
-      .limit(1);
-    if (phoneUser && phoneUser.id !== ownerUser.id) {
-      throw new AppError(
-        409,
-        "phone_taken",
-        "This mobile is already used by another person.",
-      );
+    if (phone) {
+      const [phoneUser] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.phone, phone), eq(users.isDeleted, false)))
+        .limit(1);
+      if (phoneUser && phoneUser.id !== ownerUser.id) {
+        throw new AppError(
+          409,
+          "phone_taken",
+          "This mobile is already used by another person.",
+        );
+      }
     }
     if (email) {
       const [emailOwner] = await db
@@ -256,11 +262,13 @@ export async function onboardResidentIntoTenant(
       updated = true;
     }
   } else {
-    const [existing] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.phone, phone), eq(users.isDeleted, false)))
-      .limit(1);
+    const [existing] = phone
+      ? await db
+          .select()
+          .from(users)
+          .where(and(eq(users.phone, phone), eq(users.isDeleted, false)))
+          .limit(1)
+      : [];
 
     if (email) {
       const [emailOwner] = await db
@@ -298,7 +306,7 @@ export async function onboardResidentIntoTenant(
       created = true;
     } else {
       const nextEmail = email ?? existing?.email ?? null;
-      const nextPhone = phone || existing?.phone || phone;
+      const nextPhone = phone ?? existing?.phone ?? null;
       const nameChanged = existing?.name !== input.name;
       const emailChanged = (existing?.email ?? null) !== nextEmail;
       const phoneChanged = (existing?.phone ?? null) !== nextPhone;

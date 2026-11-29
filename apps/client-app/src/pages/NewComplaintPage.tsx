@@ -1,4 +1,11 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FormEvent,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { ComplaintType, FlatDto } from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
@@ -25,6 +32,35 @@ type SpeechRecognitionLike = {
   onresult: ((ev: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
   onerror: (() => void) | null;
 };
+
+function ComplaintStep({
+  step,
+  title,
+  hint,
+  children,
+  testId,
+}: {
+  step: number;
+  title: string;
+  hint?: string;
+  children: ReactNode;
+  testId?: string;
+}) {
+  return (
+    <section className="sh-complaint-step" data-testid={testId}>
+      <header className="sh-complaint-step-head">
+        <span className="sh-complaint-step-num" aria-hidden>
+          {step}
+        </span>
+        <div className="min-w-0">
+          <h2 className="sh-complaint-step-title">{title}</h2>
+          {hint ? <p className="sh-complaint-step-hint">{hint}</p> : null}
+        </div>
+      </header>
+      <div className="sh-complaint-step-body">{children}</div>
+    </section>
+  );
+}
 
 export function NewComplaintPage() {
   const { client, user } = useAuth();
@@ -157,6 +193,8 @@ export function NewComplaintPage() {
     }
   }
 
+  let step = 1;
+
   return (
     <div className="sh-complaint-page">
       <div>
@@ -165,7 +203,7 @@ export function NewComplaintPage() {
         </Link>
         <h1 className="sh-complaint-heading">New complaint</h1>
         <p className="mt-1 text-sm text-black/55">
-          Add photos if you can — you get a ticket number right away.
+          Answer each step below. You get a ticket number as soon as you submit.
         </p>
       </div>
       {!staffPicker && !multiFlatResident && user?.flatNumber && (
@@ -182,23 +220,34 @@ export function NewComplaintPage() {
 
       <form className="sh-complaint-form" onSubmit={onSubmit} data-testid="new-complaint-form">
         {(staffPicker || multiFlatResident) && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <WingFlatSelect
-              flats={flats}
-              value={flatId}
-              onChange={setFlatId}
-              wingLabel="Wing"
-              flatLabel="Which flat?"
-              wingHtmlFor="complaint-wing"
-              flatHtmlFor="flat"
-              wingTestId="complaint-wing"
-              flatTestId="complaint-flat"
-            />
-          </div>
+          <ComplaintStep
+            step={step++}
+            title="Which flat is this about?"
+            hint="Pick the wing and flat number for this issue."
+            testId="complaint-step-flat"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <WingFlatSelect
+                flats={flats}
+                value={flatId}
+                onChange={setFlatId}
+                wingLabel="Wing"
+                flatLabel="Flat number"
+                wingHtmlFor="complaint-wing"
+                flatHtmlFor="flat"
+                wingTestId="complaint-wing"
+                flatTestId="complaint-flat"
+              />
+            </div>
+          </ComplaintStep>
         )}
 
-        <div className="sh-underline-field">
-          <p className="sh-underline-label">Type</p>
+        <ComplaintStep
+          step={step++}
+          title="What kind of problem is it?"
+          hint="Tap one category. Choose Other if none fit."
+          testId="complaint-step-type"
+        >
           <div className="sh-type-chips" data-testid="complaint-type-chips">
             {TYPES.map((t) => (
               <button
@@ -206,7 +255,7 @@ export function NewComplaintPage() {
                 type="button"
                 data-testid={`complaint-type-${t}`}
                 className={[
-                  "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  "rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
                   type === t
                     ? "border-[var(--leaf)] bg-[var(--leaf)] text-white"
                     : "border-[var(--sand)] bg-white text-[var(--ink)]/80 hover:border-[var(--leaf)]",
@@ -217,42 +266,49 @@ export function NewComplaintPage() {
               </button>
             ))}
           </div>
-        </div>
-
-        {type === "other" && (
-          <div className="sh-underline-field">
-            <label className="sh-underline-label" htmlFor="other">
-              Tell us the type
+          {type === "other" ? (
+            <label className="mt-3 block" htmlFor="other">
+              <span className="label">Describe the type</span>
+              <input
+                id="other"
+                className="input"
+                value={typeOtherText}
+                onChange={(e) => setTypeOtherText(e.target.value)}
+                placeholder="e.g. Intercom not working"
+                required
+              />
             </label>
+          ) : null}
+        </ComplaintStep>
+
+        <ComplaintStep
+          step={step++}
+          title="Short title"
+          hint="One line the office can scan quickly."
+          testId="complaint-step-title"
+        >
+          <label className="block" htmlFor="title">
+            <span className="sh-sr-only">Title</span>
             <input
-              id="other"
-              value={typeOtherText}
-              onChange={(e) => setTypeOtherText(e.target.value)}
+              id="title"
+              className="input"
+              data-testid="complaint-title"
+              placeholder="e.g. Water leakage in bathroom"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
               required
+              minLength={3}
             />
-          </div>
-        )}
-
-        <div className="sh-underline-field">
-          <label className="sh-underline-label" htmlFor="title">
-            Title
           </label>
-          <input
-            id="title"
-            data-testid="complaint-title"
-            placeholder="Water leakage in bathroom"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            minLength={3}
-          />
-        </div>
+        </ComplaintStep>
 
-        <div className="sh-underline-field">
-          <div className="flex items-center justify-between gap-2">
-            <label className="sh-underline-label" htmlFor="desc">
-              Description
-            </label>
+        <ComplaintStep
+          step={step++}
+          title="Tell us more"
+          hint="A few sentences help the office understand and fix it faster. You can type or use Record."
+          testId="complaint-step-description"
+        >
+          <div className="mb-2 flex justify-end">
             <button
               type="button"
               className={[
@@ -270,36 +326,48 @@ export function NewComplaintPage() {
               {listening ? "Stop" : "Record"}
             </button>
           </div>
-          <textarea
-            id="desc"
-            data-testid="complaint-description"
-            placeholder="A few sentences help the office understand and fix it faster."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-            minLength={3}
-          />
-        </div>
+          <label className="block" htmlFor="desc">
+            <span className="sh-sr-only">Description</span>
+            <textarea
+              id="desc"
+              className="input min-h-[7rem]"
+              data-testid="complaint-description"
+              placeholder="What happened? Where? When did you notice it?"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              required
+              minLength={3}
+            />
+          </label>
+        </ComplaintStep>
 
-        <ComplaintPhotoDropzone
-          id="files"
-          testId="complaint-files"
-          count={files.length}
-          onFiles={setFiles}
-        />
-        {previews.length > 0 && (
-          <ul className="sh-complaint-photos mt-3">
-            {previews.map((p) => (
-              <li key={p.name} className="sh-complaint-photo">
-                {p.isImage ? (
-                  <img src={p.url} alt="" />
-                ) : (
-                  <p className="p-2 text-xs text-black/55">{p.name}</p>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        <ComplaintStep
+          step={step++}
+          title="Add photos (optional)"
+          hint="Photos help the office see the issue before they visit."
+          testId="complaint-step-photos"
+        >
+          <ComplaintPhotoDropzone
+            id="files"
+            testId="complaint-files"
+            count={files.length}
+            label=""
+            onFiles={setFiles}
+          />
+          {previews.length > 0 && (
+            <ul className="sh-complaint-photos mt-3">
+              {previews.map((p) => (
+                <li key={p.name} className="sh-complaint-photo">
+                  {p.isImage ? (
+                    <img src={p.url} alt="" />
+                  ) : (
+                    <p className="p-2 text-xs text-black/55">{p.name}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </ComplaintStep>
 
         {error && <p className="mt-3 text-sm text-[var(--danger)]">{error}</p>}
         <button

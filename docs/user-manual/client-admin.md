@@ -7,7 +7,7 @@ Sign in at the Client App → pick society → toggle **Admin**.
 | Screen | What you do |
 |--------|-------------|
 | **Dashboard** | Occupancy, open complaints, dues, notices — tiles deep-link |
-| **Residents** | Flats + People; Add resident / CSV; invitations; verification |
+| **Residents** | Flats + People; Add resident / CSV; invitations; verification. Bulk CSV **upserts by phone** (create or update). Accepts the SocietyHub template **or** a Keshav Heights Google Form responses export (Sheet → Download → CSV). |
 | **Team** | Add/edit/remove committee roles (cannot remove last chairperson) |
 | **Complaints** | All society tickets; status, comments, resolve |
 | **Bills** | Generate period bills; void/correct; notify residents |

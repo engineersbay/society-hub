@@ -138,6 +138,17 @@ describe("validation schemas", () => {
         email: "",
       }),
     ).toMatchObject({ name: "Kid", phone: "8888888881", email: null });
+    expect(
+      addHouseholdMemberSchema.parse({
+        name: "Siya Sandesh Salunke",
+        phone: "",
+        email: "",
+      }),
+    ).toMatchObject({
+      name: "Siya Sandesh Salunke",
+      phone: null,
+      email: null,
+    });
   });
 
   test("onboardResidentSchema", () => {

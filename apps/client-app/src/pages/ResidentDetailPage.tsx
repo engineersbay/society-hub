@@ -113,6 +113,9 @@ export function ResidentDetailPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [assignTeamOpen, setAssignTeamOpen] = useState(false);
+  const [residentTypeDraft, setResidentTypeDraft] =
+    useState<ResidentDetailDto["residentType"]>("owner");
+  const [typeBusy, setTypeBusy] = useState(false);
 
   useEffect(() => {
     if (searchParams.get("assignTeam") === "1") {
@@ -128,7 +131,10 @@ export function ResidentDetailPage() {
     setError(null);
     client
       .getResident(id)
-      .then(setResident)
+      .then((row) => {
+        setResident(row);
+        setResidentTypeDraft(row.residentType);
+      })
       .catch((err) =>
         setError(
           err instanceof ApiClientError ? err.body.message : "Could not load resident",
@@ -136,6 +142,31 @@ export function ResidentDetailPage() {
       )
       .finally(() => setLoading(false));
   }, [client, id]);
+
+  async function saveResidentType() {
+    if (!resident) return;
+    setTypeBusy(true);
+    setError(null);
+    try {
+      const updated = await client.updateResident(resident.id, {
+        residentType: residentTypeDraft,
+        ...(residentTypeDraft === "owner" ? { isPrimary: true } : {}),
+      });
+      setResident(updated);
+      setResidentTypeDraft(updated.residentType);
+      setMessage(
+        residentTypeDraft === "owner"
+          ? "Marked as owner. Flat occupancy updates from memberships (tenant → owner occupied when no tenants remain)."
+          : `Resident type set to ${RESIDENT_TYPE_LABELS[residentTypeDraft]}.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.body.message : "Could not update type",
+      );
+    } finally {
+      setTypeBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!allowed) return;
@@ -337,8 +368,45 @@ export function ResidentDetailPage() {
                   {VERIFICATION_STATUS_LABELS[resident.verificationStatus]}
                 </span>
               </ShDetailItem>
-              <ShDetailItem label="Resident type">
-                {RESIDENT_TYPE_LABELS[resident.residentType]}
+              <ShDetailItem label="Resident type" testId="resident-type">
+                {occupying ? (
+                  <form
+                    className="flex flex-wrap items-center gap-2"
+                    data-testid="resident-type-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void saveResidentType();
+                    }}
+                  >
+                    <select
+                      className="input max-w-[12rem]"
+                      data-testid="resident-type-select"
+                      value={residentTypeDraft}
+                      disabled={typeBusy}
+                      onChange={(e) =>
+                        setResidentTypeDraft(
+                          e.target.value as ResidentDetailDto["residentType"],
+                        )
+                      }
+                    >
+                      <option value="owner">Owner</option>
+                      <option value="tenant">Tenant</option>
+                      <option value="family">Family</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="btn btn-ghost btn-sm"
+                      data-testid="resident-type-save"
+                      disabled={
+                        typeBusy || residentTypeDraft === resident.residentType
+                      }
+                    >
+                      {typeBusy ? "Saving…" : "Save type"}
+                    </button>
+                  </form>
+                ) : (
+                  RESIDENT_TYPE_LABELS[resident.residentType]
+                )}
               </ShDetailItem>
               <ShDetailItem label="Move-in" testId="resident-move-in-date">
                 {resident.moveInDate?.slice(0, 10) ?? "—"}
