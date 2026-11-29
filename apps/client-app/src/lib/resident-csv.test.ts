@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   mapAnyResidentCsv,
   mapResidentCsvRows,
+  normalizeKhParkingSlot,
   parseCsv,
 } from "./resident-csv";
 
@@ -55,6 +56,29 @@ Asha,9999999999,101,A`;
     const mapped = mapResidentCsvRows(parseCsv(text));
     expect(mapped.errors).toEqual([]);
     expect(mapped.rows[0]).toMatchObject({ flatNumber: "101", wingName: "A" });
+  });
+
+  it("normalizes KH parking labels and strips free-text notes", () => {
+    expect(normalizeKhParkingSlot("A - 203")).toBe("A-203");
+    expect(normalizeKhParkingSlot("A 303")).toBe("A-303");
+    expect(normalizeKhParkingSlot("C 609 want to change as there’s issue")).toBe(
+      "C-609",
+    );
+    expect(normalizeKhParkingSlot("")).toBeNull();
+  });
+
+  it("maps Email address header from Google Form xlsx/csv export", () => {
+    const headers = KH_GOOGLE_FORM_HEADERS.replace("Email,", "Email address,");
+    const text = `${headers}
+2024-01-01,sso.owner@gmail.com,1204,Asha Patil,9876543210,,,,,,,,,,,,,,`;
+    const mapped = mapAnyResidentCsv(text);
+    expect(mapped.errors).toEqual([]);
+    expect(mapped.rows[0]).toMatchObject({
+      email: "sso.owner@gmail.com",
+      phone: "9876543210",
+      flatNumber: "1204",
+      wingName: "C",
+    });
   });
 
   it("maps Keshav Heights Google Form export to owner vehicles and parking", () => {

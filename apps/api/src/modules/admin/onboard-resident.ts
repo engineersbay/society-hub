@@ -26,6 +26,9 @@ import {
 } from "../../lib/resident-lifecycle";
 import { upsertProfile } from "../profile/upsert-profile";
 import { resolveIsOwnerForFlat } from "./flat-owner";
+import { parseParkingLabel } from "./parking-label";
+
+export { parseParkingLabel } from "./parking-label";
 
 export type OnboardVehicleInput = {
   kind: ResidentVehicleKind;
@@ -532,15 +535,20 @@ export async function syncFlatParkingSlot(opts: {
 
   if (!slot) return;
 
+  const parsed = parseParkingLabel(slot);
   const matches = await db
     .select()
     .from(parkingSlots)
     .where(
       and(eq(parkingSlots.tenantId, opts.tenantId), eq(parkingSlots.isDeleted, false)),
     );
-  const sameNumber = matches.filter(
-    (row) => row.slotNumber.trim().toLowerCase() === slot.toLowerCase(),
-  );
+  const sameNumber = matches.filter((row) => {
+    const rowNum = row.slotNumber.trim().toLowerCase();
+    if (rowNum === slot.toLowerCase()) return true;
+    if (rowNum !== parsed.number.toLowerCase()) return false;
+    if (!parsed.wing) return true;
+    return (row.wing ?? "").trim().toUpperCase() === parsed.wing;
+  });
   const existing =
     sameNumber.find((row) => row.flatId === opts.flatId) ??
     sameNumber.find((row) => !row.flatId) ??
@@ -558,12 +566,15 @@ export async function syncFlatParkingSlot(opts: {
     id: crypto.randomUUID(),
     tenantId: opts.tenantId,
     flatId: opts.flatId,
-    slotNumber: slot,
+    slotNumber: parsed.number,
+    kind: parsed.wing ? "puzzle" : "open",
+    wing: parsed.wing,
     type: "car",
     createdBy: opts.actorUserId,
     updatedBy: opts.actorUserId,
   });
 }
+
 
 function resolveOnboardVehicles(
   input: OnboardResidentInput,
