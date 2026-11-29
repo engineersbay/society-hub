@@ -344,9 +344,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               : effectiveMode === "admin"
                 ? "Admin view"
                 : "Resident view"}
-            {user?.flatNumber && effectiveMode === "resident" && !security
-              ? ` · Flat ${user.flatNumber}`
-              : ""}
+            {effectiveMode === "resident" &&
+            !security &&
+            (user?.flatNumbers?.length
+              ? ` · Flat ${user.flatNumbers.join(", ")}`
+              : user?.flatNumber
+                ? ` · Flat ${user.flatNumber}`
+                : "")}
           </p>
         </div>
       </div>
@@ -482,7 +486,11 @@ export function Shell() {
           <div className="flex items-center gap-3">
             <span className="text-sm text-black/55">
               {user?.name}
-              {user?.flatNumber ? ` · Flat ${user.flatNumber}` : ""}
+              {user?.flatNumbers?.length
+                ? ` · Flat ${user.flatNumbers.join(", ")}`
+                : user?.flatNumber
+                  ? ` · Flat ${user.flatNumber}`
+                  : ""}
             </span>
             <NavLink to="/account" className="btn btn-ghost btn-sm">
               Account

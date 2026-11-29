@@ -185,7 +185,9 @@ erDiagram
 ### residents — membership and occupancy
 
 `residents` is **one person's membership of one society, occupying one flat, over one period**.
-Full rationale in [implementation/phase-1-domain.md](implementation/phase-1-domain.md).
+The same person may hold **several concurrent** live rows (different flats) in one society —
+e.g. owns A-101 and A-102. Full rationale in
+[implementation/phase-1-domain.md](implementation/phase-1-domain.md).
 
 - `resident_type`: `owner` | `tenant` | `family`; `is_primary` separates the primary owner/tenant
   from co-owners and additional occupants
