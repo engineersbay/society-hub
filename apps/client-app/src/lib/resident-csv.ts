@@ -224,7 +224,8 @@ function buildKhFormColIndex(headers: string[]): FormColIndex {
 
   headers.forEach((h, i) => {
     const key = normalizeCsvHeader(h);
-    if (key === "email") idx.email = i;
+    // Google Form exports "Email address"; older sheets used "Email".
+    if (key === "email" || key === "emailaddress") idx.email = i;
     else if (key === "flatno") idx.flatNo = i;
     else if (key === "ownername") idx.ownerName = i;
     else if (key === "ownerscontactnumber1") idx.ownerPhone1 = i;
@@ -264,6 +265,24 @@ function cell(cells: string[], i: number): string {
 
 function normalizePhoneDigits(raw: string): string {
   return raw.replace(/\D/g, "").slice(-12);
+}
+
+/**
+ * KH form parking cells are often `A - 203` / `A303`, sometimes with a note
+ * (`C 609 want to change…`). Keep a short wing + number label for import.
+ */
+export function normalizeKhParkingSlot(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const dashed = trimmed.match(/^([A-Za-z]+)\s*[-/]\s*(\d[\w-]*)/);
+  if (dashed) return `${dashed[1]!.toUpperCase()}-${dashed[2]}`;
+  const spaced = trimmed.match(/^([A-Za-z]+)\s+(\d[\w-]*)/);
+  if (spaced) return `${spaced[1]!.toUpperCase()}-${spaced[2]}`;
+  const glued = trimmed.match(/^([A-Za-z]+)(\d[\w-]*)/);
+  if (glued) return `${glued[1]!.toUpperCase()}-${glued[2]}`;
+  const bare = trimmed.match(/^(\d[\w-]{0,15})/);
+  if (bare) return bare[1]!;
+  return trimmed.slice(0, 32);
 }
 
 /** Parse Flat No. — bare `1204` defaults wing C; `C-1204` / `C1204` split. */
@@ -389,7 +408,7 @@ function collectKhVehicles(
     const plateRaw = cell(cells, col.fourPlate[i] ?? -1);
     const plate = plateRaw.replace(/\s+/g, "").toUpperCase();
     const allotted = parseBool(cell(cells, col.fourAllotted[i] ?? -1)) === true;
-    const slot = cell(cells, col.fourParking[i] ?? -1) || null;
+    const slot = normalizeKhParkingSlot(cell(cells, col.fourParking[i] ?? -1));
     if (plate.length >= 4) {
       out.push({
         kind: "four_wheeler",
