@@ -532,15 +532,20 @@ export async function syncFlatParkingSlot(opts: {
 
   if (!slot) return;
 
+  const parsed = parseParkingLabel(slot);
   const matches = await db
     .select()
     .from(parkingSlots)
     .where(
       and(eq(parkingSlots.tenantId, opts.tenantId), eq(parkingSlots.isDeleted, false)),
     );
-  const sameNumber = matches.filter(
-    (row) => row.slotNumber.trim().toLowerCase() === slot.toLowerCase(),
-  );
+  const sameNumber = matches.filter((row) => {
+    const rowNum = row.slotNumber.trim().toLowerCase();
+    if (rowNum === slot.toLowerCase()) return true;
+    if (rowNum !== parsed.number.toLowerCase()) return false;
+    if (!parsed.wing) return true;
+    return (row.wing ?? "").trim().toUpperCase() === parsed.wing;
+  });
   const existing =
     sameNumber.find((row) => row.flatId === opts.flatId) ??
     sameNumber.find((row) => !row.flatId) ??
@@ -558,11 +563,43 @@ export async function syncFlatParkingSlot(opts: {
     id: crypto.randomUUID(),
     tenantId: opts.tenantId,
     flatId: opts.flatId,
-    slotNumber: slot,
+    slotNumber: parsed.number,
+    kind: parsed.wing ? "puzzle" : "open",
+    wing: parsed.wing,
     type: "car",
     createdBy: opts.actorUserId,
     updatedBy: opts.actorUserId,
   });
+}
+
+/** `A - 203`, `A203`, or bare `P-1204` / `203`. */
+export function parseParkingLabel(raw: string): {
+  wing: string | null;
+  number: string;
+} {
+  const trimmed = raw.trim();
+  const dashed = trimmed.match(/^([A-Za-z]+)\s*[-/]\s*(.+)$/);
+  if (dashed) {
+    return {
+      wing: dashed[1]!.toUpperCase(),
+      number: dashed[2]!.trim(),
+    };
+  }
+  const spaced = trimmed.match(/^([A-Za-z]+)\s+(\S.+)$/);
+  if (spaced) {
+    return {
+      wing: spaced[1]!.toUpperCase(),
+      number: spaced[2]!.trim(),
+    };
+  }
+  const glued = trimmed.match(/^([A-Za-z]+)(\d[\w-]*)$/);
+  if (glued) {
+    return {
+      wing: glued[1]!.toUpperCase(),
+      number: glued[2]!.trim(),
+    };
+  }
+  return { wing: null, number: trimmed };
 }
 
 function resolveOnboardVehicles(
