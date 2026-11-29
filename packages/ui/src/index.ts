@@ -99,7 +99,8 @@ export {
   profileChangeDetailRows,
   type ProfileChangeDetailRow,
 } from "./profile-change-details";
-export { ShDatePicker, formatDateOfBirth } from "./date-picker";
+export { ShDatePicker } from "./date-picker";
+export { formatDateOfBirth } from "./date-picker-logic";
 export {
   CsvImportPreviewDialog,
   type CsvPreviewColumn,

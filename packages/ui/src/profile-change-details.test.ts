@@ -107,4 +107,36 @@ describe("profileChangeDetailRows", () => {
   test("formatProposedValue handles empty vehicles", () => {
     expect(formatProposedValue("vehicles", [])).toBe("None");
   });
+
+  test("formatProposedValue stringifies unknown objects", () => {
+    expect(formatProposedValue("custom", { a: 1 })).toBe('{"a":1}');
+  });
+
+  test("kindLabel covers all change kinds", () => {
+    expect(kindLabel("profile")).toBe("Profile / household details");
+    expect(kindLabel("household_update")).toBe("Update family member");
+    expect(kindLabel("household_remove")).toBe("Remove family member");
+  });
+
+  test("formats household remove with previous name when available", () => {
+    const rows = profileChangeDetailRows({
+      kind: "household_remove",
+      proposed: { userId: "u1", name: "Child" },
+      current: { name: "Child", phone: "9000000000" },
+    });
+    expect(rows[0]).toMatchObject({
+      label: "Member to remove",
+      current: "Child",
+      proposed: "Child",
+    });
+  });
+
+  test("formats household remove using userId when name missing", () => {
+    const rows = profileChangeDetailRows({
+      kind: "household_remove",
+      proposed: { userId: "user-123" },
+      current: null,
+    });
+    expect(rows[0]?.proposed).toBe("user-123");
+  });
 });
