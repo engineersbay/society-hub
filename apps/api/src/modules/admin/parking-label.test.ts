@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseParkingLabel } from "./onboard-resident";
+import { parseParkingLabel } from "./parking-label";
 
 describe("parseParkingLabel", () => {
   test("parses wing-prefixed KH form parking labels", () => {
