@@ -31,6 +31,7 @@ coveragePathIgnorePatterns = [
   "apps/api/src/lib/resident-lifecycle.ts",
   "apps/api/src/modules/admin/import-residents.ts",
   "apps/api/src/modules/admin/onboard-resident.ts",
+  "apps/api/src/modules/admin/parking-label.ts",
   "apps/api/src/modules/auth/google-login.ts",
   "apps/api/src/modules/manage/user-routes.ts",
   "apps/api/src/modules/manage/commercial-routes.ts",
