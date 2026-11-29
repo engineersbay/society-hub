@@ -13,6 +13,10 @@ type Props = {
   parkingSlot: string;
   parkingSlotId: string;
   flatId: string;
+  /** When set, free puzzle lots outside this wing are hidden (resident-friendly). */
+  wing?: string | null;
+  /** Staff onboard can show taken lots as disabled; resident Account should not. */
+  showOtherAssigned?: boolean;
   testIdPrefix: string;
   onKindChange: (kind: ParkingKind, slotNumber: string, slotId: string) => void;
   onSlotChange: (slotNumber: string, slotId: string) => void;
@@ -24,13 +28,32 @@ export function AllottedParkingFields({
   parkingSlot,
   parkingSlotId,
   flatId,
+  wing = null,
+  showOtherAssigned = true,
   testIdPrefix,
   onKindChange,
   onSlotChange,
 }: Props) {
-  const hint = parkingNumberHint(parkings, parkingKind, flatId, parkingSlotId);
+  const scope = { wing };
+  const hint = parkingNumberHint(
+    parkings,
+    parkingKind,
+    flatId,
+    parkingSlotId,
+    scope,
+  );
   const kindId = `${testIdPrefix}-parking-kind`;
   const slotId = `${testIdPrefix}-parking`;
+  const assignable = assignableParkingSlots(
+    parkings,
+    parkingKind,
+    flatId,
+    parkingSlotId,
+    scope,
+  );
+  const others = showOtherAssigned
+    ? otherAssignedParkingSlots(parkings, parkingKind, flatId, parkingSlotId)
+    : [];
 
   return (
     <fieldset className="sh-span-2" data-testid={`${testIdPrefix}-allotted-parking`}>
@@ -45,7 +68,13 @@ export function AllottedParkingFields({
               value={parkingKind}
               onChange={(e) => {
                 const next = e.target.value as ParkingKind;
-                const first = assignableParkingSlots(parkings, next, flatId, "")[0];
+                const first = assignableParkingSlots(
+                  parkings,
+                  next,
+                  flatId,
+                  "",
+                  scope,
+                )[0];
                 onKindChange(next, first?.slotNumber ?? "", first?.id ?? "");
               }}
             >
@@ -68,22 +97,12 @@ export function AllottedParkingFields({
               }}
             >
               <option value="">None</option>
-              {assignableParkingSlots(
-                parkings,
-                parkingKind,
-                flatId,
-                parkingSlotId,
-              ).map((p) => (
+              {assignable.map((p) => (
                 <option key={p.id} value={p.id}>
                   {parkingSlotLabel(p)}
                 </option>
               ))}
-              {otherAssignedParkingSlots(
-                parkings,
-                parkingKind,
-                flatId,
-                parkingSlotId,
-              ).map((p) => (
+              {others.map((p) => (
                 <option key={p.id} value={p.id} disabled>
                   {parkingSlotLabel(p)}
                   {p.flatNumber ? ` · assigned to ${p.flatNumber}` : " · assigned"}
@@ -107,6 +126,10 @@ export function AllottedParkingFields({
       {hint ? (
         <p className="mt-2 text-xs text-black/55" data-testid={`${testIdPrefix}-parking-hint`}>
           {hint}
+        </p>
+      ) : wing && parkingKind === "puzzle" ? (
+        <p className="mt-2 text-xs text-black/55" data-testid={`${testIdPrefix}-parking-hint`}>
+          Showing free {wing} wing lots plus any lot already on this flat.
         </p>
       ) : null}
     </fieldset>

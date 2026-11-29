@@ -55,6 +55,36 @@ describe("parking-picker", () => {
     ).toEqual(["open-1"]);
   });
 
+  test("wing scope keeps only matching free puzzle lots", () => {
+    const freeB = {
+      id: "puz-b",
+      kind: "puzzle" as const,
+      wing: "B",
+      slotNumber: "201",
+      flatId: null,
+      flatNumber: null,
+    };
+    const freeA = {
+      id: "puz-a-free",
+      kind: "puzzle" as const,
+      wing: "A",
+      slotNumber: "205",
+      flatId: null,
+      flatNumber: null,
+    };
+    const rows = [puzzleMine, freeB, freeA, openFree];
+    expect(
+      assignableParkingSlots(rows, "puzzle", "flat-1", "puz-2", {
+        wing: "A",
+      }).map((p) => p.id),
+    ).toEqual(["puz-2", "puz-a-free"]);
+    expect(
+      assignableParkingSlots(rows, "open", "flat-1", "", { wing: "A" }).map(
+        (p) => p.id,
+      ),
+    ).toEqual(["open-1"]);
+  });
+
   test("orders parking lots by wing then numeric slot", () => {
     const rows = [
       {

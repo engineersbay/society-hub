@@ -37,6 +37,7 @@ import {
   parkingSlots,
   vendors,
   visitors,
+  wings,
 } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { recordAudit } from "../../lib/audit";
@@ -535,11 +536,11 @@ export const parkingRoutes = new Elysia({ prefix: "/v1/parking" })
   .get("/", async ({ auth, query }) => {
     const claims = requireAuth(auth);
     const parsed = listQuerySchema.parse(query);
-    const staff = isStaffRole(claims.role);
+    // Always scoped to the caller's flat — full inventory is Manage / admin parkings.
     const where = and(
       eq(parkingSlots.tenantId, claims.tenantId),
       eq(parkingSlots.isDeleted, false),
-      staff ? undefined : eq(parkingSlots.flatId, claims.flatId ?? ""),
+      eq(parkingSlots.flatId, claims.flatId ?? ""),
     );
     const [totalRow] = await db.select({ total: count() }).from(parkingSlots).where(where);
     const total = Number(totalRow?.total ?? 0);
@@ -556,6 +557,48 @@ export const parkingRoutes = new Elysia({ prefix: "/v1/parking" })
       limit: parsed.limit,
       total,
     } satisfies Paginated<ParkingSlotDto>;
+  })
+  /** Free lots for Account parking pick: this flat's lots + free open + free puzzle in the flat's wing. */
+  .get("/pickable", async ({ auth }) => {
+    const claims = requireAuth(auth);
+    const flatId = claims.flatId;
+    if (!flatId) return [] as ParkingSlotDto[];
+
+    const [flatRow] = await db
+      .select({ id: flats.id, wingName: wings.name })
+      .from(flats)
+      .leftJoin(wings, eq(wings.id, flats.wingId))
+      .where(
+        and(
+          eq(flats.id, flatId),
+          eq(flats.tenantId, claims.tenantId),
+          eq(flats.isDeleted, false),
+        ),
+      )
+      .limit(1);
+    if (!flatRow) return [] as ParkingSlotDto[];
+
+    const wingName = (flatRow.wingName ?? "").trim().toUpperCase();
+    const rows = await db
+      .select({ slot: parkingSlots, flatNumber: flats.number })
+      .from(parkingSlots)
+      .leftJoin(flats, eq(flats.id, parkingSlots.flatId))
+      .where(
+        and(
+          eq(parkingSlots.tenantId, claims.tenantId),
+          eq(parkingSlots.isDeleted, false),
+        ),
+      );
+
+    return rows
+      .filter(({ slot }) => {
+        if (slot.flatId === flatId) return true;
+        if (slot.flatId) return false;
+        if (slot.kind !== "puzzle") return true;
+        if (!wingName) return true;
+        return (slot.wing ?? "").trim().toUpperCase() === wingName;
+      })
+      .map(({ slot, flatNumber }) => toParkingDto(slot, flatNumber));
   })
   .post("/", async ({ auth, body }) => {
     const claims = requireAuth(auth);

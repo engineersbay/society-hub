@@ -182,8 +182,8 @@ export function AccountPage() {
       })
       .catch(() => undefined);
     client
-      .listParkingSlots()
-      .then((p) => setParkings(p.items))
+      .listPickableParkings()
+      .then(setParkings)
       .catch(() => setParkings([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -339,7 +339,7 @@ export function AccountPage() {
             : "Profile updated.",
         );
         try {
-          setParkings((await client.listParkingSlots()).items);
+          setParkings(await client.listPickableParkings());
         } catch {
           /* profile already saved */
         }
@@ -704,8 +704,8 @@ export function AccountPage() {
               {flat && tab === "parking" && (
                 <>
                   <p className="sh-span-2 text-xs text-black/50">
-                    Pick a lot from Manage. Parking type must match how the lot was added
-                    (Puzzle vs Open).
+                    Choose a free lot in your wing (or Open). Staff can assign any lot from
+                    Admin → Parking.
                   </p>
                   <AllottedParkingFields
                     parkings={parkings}
@@ -713,6 +713,8 @@ export function AccountPage() {
                     parkingSlot={parkingSlot}
                     parkingSlotId={parkingSlotId}
                     flatId={flat.id}
+                    wing={flat.wingName}
+                    showOtherAssigned={false}
                     testIdPrefix="account"
                     onKindChange={(kind, slotNumber, slotId) => {
                       setParkingKind(kind);

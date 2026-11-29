@@ -3390,6 +3390,12 @@ describe("api integration", () => {
     });
     expect(parking.ok).toBe(true);
     const parkingBody = (await parking.json()) as { id: string };
+    const pickableBefore = await fetch(`${base}/v1/parking/pickable`, {
+      headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
+    });
+    expect(pickableBefore.status).toBe(200);
+    const pickableRows = (await pickableBefore.json()) as { id: string }[];
+    expect(Array.isArray(pickableRows)).toBe(true);
     const assign = await fetch(`${base}/v1/parking/${parkingBody.id}/assign`, {
       method: "POST",
       headers: sAuth,
