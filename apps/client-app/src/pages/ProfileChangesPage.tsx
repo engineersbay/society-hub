@@ -1,24 +1,80 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ProfileChangeRequestDto } from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
-import { ShPage, ShPageHeader, ShSection } from "@society-hub/ui";
+import {
+  ShConfirmDialog,
+  ShPage,
+  ShPageHeader,
+  ShSection,
+  kindLabel,
+  profileChangeDetailRows,
+} from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { canUseAdminMode } from "../app-mode";
 import { Navigate } from "react-router-dom";
 
-function summarizeProposed(req: ProfileChangeRequestDto): string {
-  const p = req.proposed;
-  if (req.kind === "household_add") {
-    return `Add ${String(p.name ?? "member")} (${String(p.phone ?? "—")})`;
+function ChangeDetails({ req }: { req: ProfileChangeRequestDto }) {
+  const rows = profileChangeDetailRows(req);
+  if (rows.length === 0) {
+    return <p className="mt-2 text-sm text-black/55">No field details.</p>;
   }
-  if (req.kind === "household_update") {
-    return `Update ${String(p.name ?? p.userId ?? "member")}`;
+  return (
+    <dl className="mt-3 space-y-2" data-testid={`profile-change-details-${req.id}`}>
+      {rows.map((row) => (
+        <div
+          key={row.key}
+          className="grid gap-0.5 text-sm sm:grid-cols-[10rem_1fr] sm:gap-3"
+          data-testid={`profile-change-row-${req.id}-${row.key}`}
+        >
+          <dt className="font-medium text-black/55">{row.label}</dt>
+          <dd className="text-[var(--leaf-dark)]">
+            {row.current !== null ? (
+              <>
+                <span className="text-black/45 line-through decoration-black/30">
+                  {row.current}
+                </span>
+                <span className="mx-1.5 text-black/35" aria-hidden>
+                  →
+                </span>
+                <span className="font-medium">{row.proposed}</span>
+              </>
+            ) : (
+              <span className="font-medium">{row.proposed}</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ReviewTable({ req }: { req: ProfileChangeRequestDto }) {
+  const rows = profileChangeDetailRows(req);
+  if (rows.length === 0) {
+    return <p className="text-sm text-black/55">No field details.</p>;
   }
-  if (req.kind === "household_remove") {
-    return `Remove member ${String(p.userId ?? "")}`;
-  }
-  const keys = Object.keys(p).filter((k) => p[k] !== undefined);
-  return keys.length ? keys.join(", ") : "Profile fields";
+  return (
+    <div className="overflow-x-auto" data-testid="profile-change-review-table">
+      <table className="w-full min-w-[20rem] border-collapse text-left text-sm">
+        <thead>
+          <tr className="border-b border-[var(--sand)] text-xs uppercase tracking-wide text-black/45">
+            <th className="py-1.5 pr-3 font-semibold">Field</th>
+            <th className="py-1.5 pr-3 font-semibold">Previous</th>
+            <th className="py-1.5 font-semibold">New</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.key} className="border-b border-[var(--sand)]/60 align-top">
+              <td className="py-2 pr-3 font-medium text-black/55">{row.label}</td>
+              <td className="py-2 pr-3 text-black/45">{row.current ?? "—"}</td>
+              <td className="py-2 font-medium text-[var(--leaf-dark)]">{row.proposed}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export function ProfileChangesPage() {
@@ -27,6 +83,10 @@ export function ProfileChangesPage() {
   const [items, setItems] = useState<ProfileChangeRequestDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pending, setPending] = useState<{
+    req: ProfileChangeRequestDto;
+    action: "approve" | "reject";
+  } | null>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -45,12 +105,15 @@ export function ProfileChangesPage() {
 
   if (!allowed) return <Navigate to="/dashboard" replace />;
 
-  async function review(id: string, action: "approve" | "reject") {
-    setBusyId(id);
+  async function confirmReview() {
+    if (!pending) return;
+    const { req, action } = pending;
+    setBusyId(req.id);
     setError(null);
     try {
-      if (action === "approve") await client.approveProfileChangeRequest(id);
-      else await client.rejectProfileChangeRequest(id, "Please verify with the office");
+      if (action === "approve") await client.approveProfileChangeRequest(req.id);
+      else await client.rejectProfileChangeRequest(req.id, "Please verify with the office");
+      setPending(null);
       load();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.body.message : "Failed");
@@ -63,7 +126,7 @@ export function ProfileChangesPage() {
     <ShPage wide>
       <ShPageHeader
         title="Detail changes"
-        description="Resident-submitted profile and household updates awaiting approval."
+        description="Resident-submitted profile and household updates awaiting approval. Review each value before you approve."
       />
       <ShSection testId="profile-changes">
         {error && (
@@ -86,22 +149,23 @@ export function ProfileChangesPage() {
                 data-testid={`profile-change-${req.id}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium text-[var(--leaf-dark)]">
                       {req.requesterName ?? "Resident"}
                       {req.flatNumber ? ` · Flat ${req.flatNumber}` : ""}
                     </p>
-                    <p className="mt-1 text-sm text-black/60">
-                      {req.kind.replace(/_/g, " ")} · {summarizeProposed(req)}
+                    <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-black/40">
+                      {kindLabel(req.kind)}
                     </p>
+                    <ChangeDetails req={req} />
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
                       disabled={busyId === req.id}
                       data-testid={`profile-change-approve-${req.id}`}
-                      onClick={() => void review(req.id, "approve")}
+                      onClick={() => setPending({ req, action: "approve" })}
                     >
                       Approve
                     </button>
@@ -110,7 +174,7 @@ export function ProfileChangesPage() {
                       className="btn btn-ghost btn-sm"
                       disabled={busyId === req.id}
                       data-testid={`profile-change-reject-${req.id}`}
-                      onClick={() => void review(req.id, "reject")}
+                      onClick={() => setPending({ req, action: "reject" })}
                     >
                       Reject
                     </button>
@@ -121,6 +185,38 @@ export function ProfileChangesPage() {
           </ul>
         )}
       </ShSection>
+
+      {pending ? (
+        <ShConfirmDialog
+          open
+          title={
+            pending.action === "approve"
+              ? "Approve detail change?"
+              : "Reject detail change?"
+          }
+          confirmLabel={pending.action === "approve" ? "Approve" : "Reject"}
+          danger={pending.action === "reject"}
+          busy={busyId === pending.req.id}
+          error={error}
+          testId="profile-change-review-dialog"
+          message={
+            <div className="space-y-3">
+              <p>
+                {pending.req.requesterName ?? "Resident"}
+                {pending.req.flatNumber ? ` · Flat ${pending.req.flatNumber}` : ""}
+                {" · "}
+                {kindLabel(pending.req.kind)}
+              </p>
+              <ReviewTable req={pending.req} />
+            </div>
+          }
+          onConfirm={() => void confirmReview()}
+          onCancel={() => {
+            if (busyId) return;
+            setPending(null);
+          }}
+        />
+      ) : null}
     </ShPage>
   );
 }

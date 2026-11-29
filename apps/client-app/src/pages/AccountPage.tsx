@@ -16,7 +16,9 @@ import { ApiClientError } from "@society-hub/sdk";
 import {
   DOCUMENT_TYPE_LABELS,
   HOUSEHOLD_TABS,
+  RELATIONSHIP_LABELS,
   RESIDENT_STATUS_LABELS,
+  ShDatePicker,
   ShField,
   ShFormGrid,
   ShPage,
@@ -24,6 +26,7 @@ import {
   ShSection,
   ShTabs,
   VERIFICATION_STATUS_LABELS,
+  formatDateOfBirth,
   householdSubmitLabel,
   preferredParkingKind,
   residentStatusBadgeClass,
@@ -110,6 +113,7 @@ export function AccountPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);
   const [pngGasConnection, setPngGasConnection] = useState(false);
   const [adultCount, setAdultCount] = useState("0");
   const [childCount, setChildCount] = useState("0");
@@ -140,6 +144,7 @@ export function AccountPage() {
   function applyProfile(next: ResidentProfileDto) {
     setProfile(next);
     setEmergencyContact(next.emergencyContact ?? "");
+    setDateOfBirth(next.dateOfBirth ?? null);
     setPrefs(next.communicationPreferences ?? null);
     setPngGasConnection(Boolean(next.flat?.pngGasConnection));
     setAdultCount(String(next.flat?.adultCount ?? 0));
@@ -205,6 +210,7 @@ export function AccountPage() {
     name: string;
     phone: string;
     email: string;
+    dateOfBirth: string | null;
   }) {
     setFamilyError(null);
     setFamilyMessage(null);
@@ -217,11 +223,13 @@ export function AccountPage() {
             name: draft.name,
             phone,
             email,
+            dateOfBirth: draft.dateOfBirth,
           })
         : client.addHouseholdMember({
             name: draft.name,
             phone,
             email,
+            dateOfBirth: draft.dateOfBirth,
           }));
       setFamilyMessage(
         `${draft.userId ? "Update" : "Add"} sent for society office approval. Live household stays unchanged until approved.`,
@@ -323,6 +331,7 @@ export function AccountPage() {
         }
         const next = await client.updateProfile({
           emergencyContact: emergencyContact || null,
+          dateOfBirth,
           pngGasConnection,
           adultCount: Number(adultCount) || 0,
           childCount: Number(childCount) || 0,
@@ -346,6 +355,7 @@ export function AccountPage() {
       } else {
         const next = await client.updateProfile({
           emergencyContact: emergencyContact || null,
+          dateOfBirth,
           communicationPreferences: prefs ?? undefined,
         });
         applyProfile(next);
@@ -519,13 +529,23 @@ export function AccountPage() {
                 </div>
                 <div className="col-span-2">
                   <dt className="text-[10px] font-semibold uppercase tracking-wide text-black/40">
-                    Family members
+                    Age groups
                   </dt>
                   <dd className="font-medium" data-testid="account-family-counts">
                     {flat.adultCount ?? 0} adult{(flat.adultCount ?? 0) === 1 ? "" : "s"},{" "}
                     {flat.childCount ?? 0} child{(flat.childCount ?? 0) === 1 ? "" : "ren"},{" "}
                     {flat.seniorCitizenCount ?? 0} senior citizen
                     {(flat.seniorCitizenCount ?? 0) === 1 ? "" : "s"}
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-black/40">
+                    Named family
+                  </dt>
+                  <dd className="font-medium" data-testid="account-named-family-count">
+                    {(profile?.family.length ?? 0) === 0
+                      ? "None recorded"
+                      : `${profile?.family.length} member${(profile?.family.length ?? 0) === 1 ? "" : "s"}`}
                   </dd>
                 </div>
                 <div className="col-span-2">
@@ -633,19 +653,60 @@ export function AccountPage() {
                 </ShField>
               )}
               {flat && tab === "owner" && (
-                <HouseholdOwnerFields
-                  testIdPrefix="account"
-                  mode="readonly"
-                  name={ownerOnFlat?.name ?? user?.name ?? ""}
-                  phone={ownerOnFlat?.phone ?? user?.phone ?? ""}
-                  email={ownerOnFlat?.email ?? user?.email ?? ""}
-                  emergencyContact={emergencyContact}
-                  onEmergencyChange={setEmergencyContact}
-                />
+                <>
+                  <HouseholdOwnerFields
+                    testIdPrefix="account"
+                    mode="readonly"
+                    name={ownerOnFlat?.name ?? user?.name ?? ""}
+                    phone={ownerOnFlat?.phone ?? user?.phone ?? ""}
+                    email={ownerOnFlat?.email ?? user?.email ?? ""}
+                    emergencyContact={emergencyContact}
+                    onEmergencyChange={setEmergencyContact}
+                  />
+                  <ShDatePicker
+                    id="account-owner-dob"
+                    value={dateOfBirth}
+                    onChange={setDateOfBirth}
+                    testId="account-owner-dob"
+                  />
+                </>
               )}
               {flat && tab === "family" && (
                 <>
+                  <div className="sh-span-2" data-testid="account-named-family">
+                    <p className="mb-2 text-sm font-medium">Named family (from society office)</p>
+                    {(profile?.family.length ?? 0) === 0 ? (
+                      <p className="text-sm text-black/55">No named family recorded yet.</p>
+                    ) : (
+                      <ul className="mb-3 space-y-1.5 text-sm">
+                        {profile?.family.map((f) => (
+                          <li
+                            key={f.id}
+                            className="flex flex-wrap items-center gap-2"
+                            data-testid={`account-named-family-${f.id}`}
+                          >
+                            <span className="font-medium">{f.name}</span>
+                            <span className="badge">
+                              {RELATIONSHIP_LABELS[f.relationship]}
+                            </span>
+                            {f.phone ? (
+                              <span className="text-black/45">{f.phone}</span>
+                            ) : null}
+                            {f.email ? (
+                              <span className="text-black/45">{f.email}</span>
+                            ) : null}
+                            {f.dateOfBirth ? (
+                              <span className="text-black/45">
+                                {formatDateOfBirth(f.dateOfBirth)}
+                              </span>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                   <div className="sh-span-2" data-testid="account-family-members">
+                    <p className="mb-2 text-sm font-medium">People with app access</p>
                     {familyMessage && (
                       <p
                         className="mb-2 text-sm text-[var(--leaf)]"

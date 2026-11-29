@@ -45,5 +45,6 @@ coveragePathIgnorePatterns = [
   "apps/api/src/modules/notices/routes.ts",
   "packages/sdk/src/index.ts",
   "packages/ui/src/google-sign-in-button.tsx",
+  "packages/ui/src/date-picker.tsx",
   "packages/types/src/index.ts",
 ]

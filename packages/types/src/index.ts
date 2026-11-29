@@ -53,6 +53,8 @@ export type UserDto = {
   flatIds: string[];
   flatNumbers: string[];
   hasPin: boolean;
+  /** YYYY-MM-DD when set — for future birthday wishes. */
+  dateOfBirth?: string | null;
 };
 
 export type ComplaintCommentKind = "comment" | "question";
@@ -389,6 +391,8 @@ export type ResidentFamilyMemberDto = {
   relationship: FamilyRelationship;
   phone: string | null;
   email: string | null;
+  /** YYYY-MM-DD when set — for future birthday wishes. */
+  dateOfBirth: string | null;
   linkedUserId: string | null;
   createdAt: string;
 };
@@ -419,11 +423,18 @@ export type ResidentDetailDto = ResidentSummaryDto & {
   verifiedAt: string | null;
   verifiedByName: string | null;
   roles: Role[];
+  /** YYYY-MM-DD when set. */
+  dateOfBirth: string | null;
   emergencyContactName: string | null;
   emergencyContactRelation: string | null;
   emergencyContactPhone: string | null;
   vehicleNumber: string | null;
   communicationPreferences: CommunicationPreferences;
+  /** Flat registry fields when membership has a flat (for Admin edit). */
+  pngGasConnection: boolean | null;
+  adultCount: number | null;
+  childCount: number | null;
+  seniorCitizenCount: number | null;
   family: ResidentFamilyMemberDto[];
   documents: ResidentDocumentDto[];
   vehicles: ResidentVehicleDto[];
@@ -455,6 +466,7 @@ export type FlatDetailDto = {
   buildingName: string | null;
   floor: number | null;
   parkingSlot: string | null;
+  pngGasConnection: boolean;
   details: Record<string, string> | null;
   /** Household age-group counts for people living on the flat (FR-ONB-9). */
   adultCount: number;
@@ -524,6 +536,11 @@ export type ProfileChangeRequestDto = {
   kind: ProfileChangeRequestKind;
   status: ProfileChangeRequestStatus;
   proposed: Record<string, unknown>;
+  /**
+   * Live values for keys in `proposed` (staff list only) so reviewers can
+   * compare before approve / reject. Null when not loaded or N/A.
+   */
+  current?: Record<string, unknown> | null;
   reviewNote: string | null;
   createdAt: string;
   reviewedAt: string | null;
@@ -538,6 +555,8 @@ export type ResidentProfileDto = {
   name: string | null;
   phone: string | null;
   email: string | null;
+  /** YYYY-MM-DD when set — for future birthday wishes. */
+  dateOfBirth: string | null;
   /** @deprecated Legacy free-text field; prefer the structured fields below. */
   emergencyContact: string | null;
   emergencyContactName: string | null;
@@ -806,6 +825,8 @@ export type SocietyResidentDto = {
   name: string | null;
   email: string | null;
   phone: string | null;
+  /** YYYY-MM-DD when set. */
+  dateOfBirth?: string | null;
   flatId: string;
   flatNumber: string;
   wingName: string | null;

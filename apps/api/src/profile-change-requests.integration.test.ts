@@ -82,6 +82,15 @@ describe("profile change requests", () => {
     const page = (await listed.json()) as Paginated<ProfileChangeRequestDto>;
     const mine = page.items.find((i) => i.id === body.pendingChangeRequest!.id);
     expect(mine).toBeTruthy();
+    expect(mine!.proposed).toMatchObject({
+      name: pendingName,
+      emergencyContactName: marker,
+      emergencyContactPhone: "9800099999",
+    });
+    expect(mine!.current).toMatchObject({
+      name: previousName,
+    });
+    expect(mine!.current?.emergencyContactName).not.toBe(marker);
 
     const approved = await fetch(
       `${base}/v1/admin/profile-change-requests/${body.pendingChangeRequest!.id}/approve`,
@@ -152,6 +161,52 @@ describe("profile change requests", () => {
     expect(body.communicationPreferences.whatsapp).toBe(true);
     expect(body.communicationPreferences.email).toBe(false);
     expect(body.pendingChangeRequest).toBeNull();
+  });
+
+  test("date of birth change includes current snapshot for review", async () => {
+    const resident = await otpLogin("8888888888");
+    const admin = await otpLogin("9999999999");
+    const rAuth = { Authorization: `Bearer ${resident.tokens.accessToken}` };
+    const aAuth = { Authorization: `Bearer ${admin.tokens.accessToken}` };
+
+    const before = (await (
+      await fetch(`${base}/v1/profile`, { headers: rAuth })
+    ).json()) as ResidentProfileDto;
+    const previousDob = before.dateOfBirth ?? null;
+
+    const patched = await fetch(`${base}/v1/profile`, {
+      method: "PATCH",
+      headers: { ...rAuth, "Content-Type": "application/json" },
+      body: JSON.stringify({ dateOfBirth: "1991-07-04" }),
+    });
+    expect(patched.status).toBe(200);
+    const body = (await patched.json()) as ResidentProfileDto;
+    expect(body.dateOfBirth).toBe(previousDob);
+    expect(body.pendingChangeRequest?.proposed).toMatchObject({
+      dateOfBirth: "1991-07-04",
+    });
+
+    const listed = await fetch(
+      `${base}/v1/admin/profile-change-requests?status=pending`,
+      { headers: aAuth },
+    );
+    expect(listed.status).toBe(200);
+    const page = (await listed.json()) as Paginated<ProfileChangeRequestDto>;
+    const mine = page.items.find((i) => i.id === body.pendingChangeRequest!.id);
+    expect(mine?.current).toMatchObject({ dateOfBirth: previousDob });
+
+    await fetch(
+      `${base}/v1/admin/profile-change-requests/${body.pendingChangeRequest!.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...aAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    const after = (await (
+      await fetch(`${base}/v1/profile`, { headers: rAuth })
+    ).json()) as ResidentProfileDto;
+    expect(after.dateOfBirth).toBe("1991-07-04");
   });
 
   test("owner household add waits for staff approval", async () => {

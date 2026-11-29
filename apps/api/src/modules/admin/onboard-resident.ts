@@ -44,6 +44,8 @@ export type OnboardResidentInput = {
   /** Digits or empty — minors may have no mobile. */
   phone?: string | null;
   email?: string | null;
+  /** Optional YYYY-MM-DD for future birthday wishes. */
+  dateOfBirth?: string | null;
   flatId: string;
   floor?: number | null;
   parkingSlot?: string | null;
@@ -185,13 +187,19 @@ export async function onboardResidentIntoTenant(
     const nameChanged = target.name !== input.name;
     const emailChanged = (target.email ?? null) !== email;
     const phoneChanged = (target.phone ?? null) !== phone;
-    if (nameChanged || emailChanged || phoneChanged) {
+    const dobChanged =
+      input.dateOfBirth !== undefined &&
+      (target.dateOfBirth ?? null) !== (input.dateOfBirth ?? null);
+    if (nameChanged || emailChanged || phoneChanged || dobChanged) {
       await db
         .update(users)
         .set({
           name: input.name,
           email,
           phone,
+          ...(input.dateOfBirth !== undefined
+            ? { dateOfBirth: input.dateOfBirth }
+            : {}),
           updatedBy: input.actorUserId,
         })
         .where(eq(users.id, userId));
@@ -245,19 +253,25 @@ export async function onboardResidentIntoTenant(
     const nameChanged = ownerUser.name !== input.name;
     const emailChanged = (ownerUser.email ?? null) !== email;
     const phoneChanged = (ownerUser.phone ?? null) !== phone;
+    const dobChanged =
+      input.dateOfBirth !== undefined &&
+      (ownerUser.dateOfBirth ?? null) !== (input.dateOfBirth ?? null);
     const pinFields = input.pin
       ? {
           pinHash: await hashPin(input.pin),
           pinUpdatedAt: toMysqlDateTime(new Date()),
         }
       : {};
-    if (nameChanged || emailChanged || phoneChanged || input.pin) {
+    if (nameChanged || emailChanged || phoneChanged || dobChanged || input.pin) {
       await db
         .update(users)
         .set({
           name: input.name,
           email,
           phone,
+          ...(input.dateOfBirth !== undefined
+            ? { dateOfBirth: input.dateOfBirth }
+            : {}),
           ...pinFields,
           updatedBy: input.actorUserId,
         })
@@ -302,6 +316,7 @@ export async function onboardResidentIntoTenant(
         phone,
         name: input.name,
         email,
+        dateOfBirth: input.dateOfBirth ?? null,
         ...pinFields,
         createdBy: input.actorUserId,
         updatedBy: input.actorUserId,
@@ -313,13 +328,19 @@ export async function onboardResidentIntoTenant(
       const nameChanged = existing?.name !== input.name;
       const emailChanged = (existing?.email ?? null) !== nextEmail;
       const phoneChanged = (existing?.phone ?? null) !== nextPhone;
-      if (nameChanged || emailChanged || phoneChanged || input.pin) {
+      const dobChanged =
+        input.dateOfBirth !== undefined &&
+        (existing?.dateOfBirth ?? null) !== (input.dateOfBirth ?? null);
+      if (nameChanged || emailChanged || phoneChanged || dobChanged || input.pin) {
         await db
           .update(users)
           .set({
             name: input.name,
             email: nextEmail,
             phone: nextPhone,
+            ...(input.dateOfBirth !== undefined
+              ? { dateOfBirth: input.dateOfBirth }
+              : {}),
             ...pinFields,
             updatedBy: input.actorUserId,
           })

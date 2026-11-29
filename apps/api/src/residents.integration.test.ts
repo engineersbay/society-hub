@@ -576,6 +576,160 @@ describe("society & resident management", () => {
     expect(after.body.tenants).toHaveLength(0);
   });
 
+  test("staff can edit contact DOB PNG ages parking and family email/DOB", async () => {
+    const flatRes = await api<{ id: string }>(`/v1/wings/${societyA.wingId}/flats`, {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({ number: `ED${RUN}${seq++}`, floor: 3 }),
+    });
+    expect(flatRes.status).toBe(200);
+    const phone = uniquePhone();
+
+    const created = await api<{ resident: ResidentDetailDto }>("/v1/admin/residents", {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({
+        name: "Edit Target",
+        phone,
+        email: uniqueEmail("edittarget"),
+        flatId: flatRes.body.id,
+        residentType: "owner",
+      }),
+    });
+    expect(created.status).toBe(200);
+    const residentId = created.body.resident.id;
+
+    const patched = await api<ResidentDetailDto>(`/v1/admin/residents/${residentId}`, {
+      method: "PATCH",
+      session: societyA.chair,
+      body: JSON.stringify({
+        name: "Edit Target Updated",
+        dateOfBirth: "1985-06-15",
+        emergencyContactName: "Parent",
+        emergencyContactPhone: "9811111111",
+        pngGasConnection: true,
+        adultCount: 2,
+        childCount: 1,
+        seniorCitizenCount: 0,
+        parkingSlot: "B-12",
+      }),
+    });
+    expect(patched.status).toBe(200);
+    expect(patched.body.name).toBe("Edit Target Updated");
+    expect(patched.body.dateOfBirth).toBe("1985-06-15");
+    expect(patched.body.emergencyContactName).toBe("Parent");
+    expect(patched.body.pngGasConnection).toBe(true);
+    expect(patched.body.adultCount).toBe(2);
+    expect(patched.body.childCount).toBe(1);
+    expect(patched.body.flat?.parkingSlot).toBe("B-12");
+
+    const futureDob = await api<{ code: string }>(`/v1/admin/residents/${residentId}`, {
+      method: "PATCH",
+      session: societyA.chair,
+      body: JSON.stringify({ dateOfBirth: "2999-01-01" }),
+    });
+    expect(futureDob.status).toBe(400);
+
+    const family = await api<
+      Array<{ id: string; email: string | null; dateOfBirth: string | null }>
+    >(`/v1/admin/residents/${residentId}/family`, {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({
+        name: "Spouse Person",
+        relationship: "spouse",
+        phone: "9822222222",
+        email: uniqueEmail("spousefam"),
+        dateOfBirth: "1988-03-20",
+      }),
+    });
+    expect(family.status).toBe(200);
+    expect(family.body[0]?.email).toContain("@");
+    expect(family.body[0]?.dateOfBirth).toBe("1988-03-20");
+
+    const flatPatched = await api<FlatDetailDto>(`/v1/admin/flats/${flatRes.body.id}`, {
+      method: "PATCH",
+      session: societyA.chair,
+      body: JSON.stringify({
+        pngGasConnection: false,
+        adultCount: 3,
+        childCount: 0,
+        seniorCitizenCount: 1,
+      }),
+    });
+    expect(flatPatched.status).toBe(200);
+    expect(flatPatched.body.pngGasConnection).toBe(false);
+    expect(flatPatched.body.adultCount).toBe(3);
+    expect(flatPatched.body.seniorCitizenCount).toBe(1);
+
+    const residentSession = await otpLogin(phone);
+    const profile = await api<ResidentProfileDto>("/v1/profile", {
+      session: residentSession,
+    });
+    expect(profile.status).toBe(200);
+    expect(profile.body.dateOfBirth).toBe("1985-06-15");
+    expect(profile.body.flat?.pngGasConnection).toBe(false);
+    expect(profile.body.flat?.adultCount).toBe(3);
+    expect(profile.body.family.some((f) => f.dateOfBirth === "1988-03-20")).toBe(true);
+  });
+
+  test("staff can edit resident vehicles immediately", async () => {
+    const flatRes = await api<{ id: string }>(`/v1/wings/${societyA.wingId}/flats`, {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({ number: `VE${RUN}${seq++}`, floor: 2 }),
+    });
+    expect(flatRes.status).toBe(200);
+
+    const created = await api<{ resident: ResidentDetailDto }>("/v1/admin/residents", {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({
+        name: "Vehicle Owner",
+        phone: uniquePhone(),
+        email: uniqueEmail("vehowner"),
+        flatId: flatRes.body.id,
+        residentType: "owner",
+        vehicles: [
+          {
+            kind: "two_wheeler",
+            registrationNumber: `MH04AB${String(seq).padStart(4, "0")}`,
+          },
+        ],
+      }),
+    });
+    expect(created.status).toBe(200);
+    expect(created.body.resident.vehicles).toHaveLength(1);
+
+    const plate = `MH12CD${String(seq++).padStart(4, "0")}`;
+    const patched = await api<ResidentDetailDto>(
+      `/v1/admin/residents/${created.body.resident.id}`,
+      {
+        method: "PATCH",
+        session: societyA.chair,
+        body: JSON.stringify({
+          vehicles: [
+            {
+              kind: "four_wheeler",
+              registrationNumber: plate,
+              parkingSlot: "C-304",
+            },
+            {
+              kind: "two_wheeler",
+              registrationNumber: `MH04EF${String(seq).padStart(4, "0")}`,
+            },
+          ],
+        }),
+      },
+    );
+    expect(patched.status).toBe(200);
+    expect(patched.body.vehicles).toHaveLength(2);
+    expect(patched.body.vehicles.map((v) => v.registrationNumber)).toContain(plate);
+    expect(
+      patched.body.vehicles.find((v) => v.registrationNumber === plate)?.parkingSlot,
+    ).toBe("C-304");
+  });
+
   // ------------------------------------------------------------------- family
 
   test("family members can be added, edited and removed", async () => {
