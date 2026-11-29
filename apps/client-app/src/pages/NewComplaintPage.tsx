@@ -41,7 +41,13 @@ export function NewComplaintPage() {
   const [flats, setFlats] = useState<FlatDto[]>([]);
   const [flatId, setFlatId] = useState(user?.flatId ?? "");
   const staffPicker = canPickComplaintFlat(user?.role, mode);
-  const linkedFlatMissing = !staffPicker && !user?.flatId;
+  const residentFlatIds = user?.flatIds?.length
+    ? user.flatIds
+    : user?.flatId
+      ? [user.flatId]
+      : [];
+  const multiFlatResident = !staffPicker && residentFlatIds.length > 1;
+  const linkedFlatMissing = !staffPicker && residentFlatIds.length === 0;
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const previews = useMemo(
@@ -62,14 +68,17 @@ export function NewComplaintPage() {
   }, [previews]);
 
   useEffect(() => {
-    if (!staffPicker) return;
+    if (!staffPicker && !multiFlatResident) return;
     let cancelled = false;
     (async () => {
       try {
         const rows = await client.listFlats();
         if (cancelled) return;
-        setFlats(rows);
-        setFlatId((current) => current || rows[0]?.id || "");
+        const scoped = multiFlatResident
+          ? rows.filter((f) => residentFlatIds.includes(f.id))
+          : rows;
+        setFlats(scoped);
+        setFlatId((current) => current || scoped[0]?.id || user?.flatId || "");
       } catch {
         if (!cancelled) {
           setError("Could not load flats for this society. Select a society first.");
@@ -79,7 +88,7 @@ export function NewComplaintPage() {
     return () => {
       cancelled = true;
     };
-  }, [client, staffPicker]);
+  }, [client, staffPicker, multiFlatResident, residentFlatIds.join(","), user?.flatId]);
 
   function toggleMic() {
     const SR =
@@ -123,7 +132,7 @@ export function NewComplaintPage() {
         setBusy(false);
         return;
       }
-      if (staffPicker && !flatId) {
+      if ((staffPicker || multiFlatResident) && !flatId) {
         setError("Select a flat to raise this complaint");
         setBusy(false);
         return;
@@ -133,7 +142,7 @@ export function NewComplaintPage() {
         type,
         typeOtherText: type === "other" ? typeOtherText : null,
         description,
-        flatId: staffPicker ? flatId : undefined,
+        flatId: staffPicker || multiFlatResident ? flatId : undefined,
       });
       for (const file of files) {
         await client.uploadAttachment(created.id, file);
@@ -159,7 +168,7 @@ export function NewComplaintPage() {
           Add photos if you can — you get a ticket number right away.
         </p>
       </div>
-      {!staffPicker && user?.flatNumber && (
+      {!staffPicker && !multiFlatResident && user?.flatNumber && (
         <p className="sh-complaint-queue-banner" data-testid="complaint-linked-flat">
           Filing for flat <strong>{user.flatNumber}</strong>
         </p>
@@ -172,7 +181,7 @@ export function NewComplaintPage() {
       )}
 
       <form className="sh-complaint-form" onSubmit={onSubmit} data-testid="new-complaint-form">
-        {staffPicker && (
+        {(staffPicker || multiFlatResident) && (
           <div className="grid gap-3 sm:grid-cols-2">
             <WingFlatSelect
               flats={flats}

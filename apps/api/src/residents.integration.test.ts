@@ -427,12 +427,12 @@ describe("society & resident management", () => {
     expect(returning.otherMemberships.some((m) => m.id === resident.id)).toBe(true);
   });
 
-  test("moving between flats closes the old period and opens a new one", async () => {
+  test("onboarding the same person onto a second flat keeps both memberships active", async () => {
     const phone = uniquePhone();
     const first = await onboard(societyA, {
-      name: "Mover Person",
+      name: "Dual Flat Owner",
       phone,
-      email: uniqueEmail("mover"),
+      email: uniqueEmail("dual"),
     });
 
     const secondFlat = await api<{ id: string }>(
@@ -445,25 +445,46 @@ describe("society & resident management", () => {
     );
     expect(secondFlat.status).toBe(200);
 
-    const moved = await api<{ resident: ResidentDetailDto }>("/v1/admin/residents", {
+    const second = await api<{ resident: ResidentDetailDto }>("/v1/admin/residents", {
       method: "POST",
       session: societyA.chair,
       body: JSON.stringify({
-        name: "Mover Person",
+        name: "Dual Flat Owner",
         phone,
-        email: uniqueEmail("mover2"),
+        email: uniqueEmail("dual2"),
         flatId: secondFlat.body.id,
         residentType: "owner",
       }),
     });
-    expect(moved.status).toBe(200);
-    expect(moved.body.resident.id).not.toBe(first.id);
-    expect(moved.body.resident.flat?.id).toBe(secondFlat.body.id);
+    expect(second.status).toBe(200);
+    expect(second.body.resident.id).not.toBe(first.id);
+    expect(second.body.resident.flat?.id).toBe(secondFlat.body.id);
+    expect(second.body.resident.status).toBe("active");
 
-    const old = await api<ResidentDetailDto>(`/v1/admin/residents/${first.id}`, {
+    const firstStill = await api<ResidentDetailDto>(`/v1/admin/residents/${first.id}`, {
       session: societyA.chair,
     });
-    expect(old.body.status).toBe("moved_out");
+    expect(firstStill.status).toBe(200);
+    expect(firstStill.body.status).toBe("active");
+    expect(firstStill.body.flat?.id).toBe(societyA.flatId);
+
+    // Move-out is explicit — not implied by adding another flat.
+    const movedOut = await api<ResidentDetailDto>(
+      `/v1/admin/residents/${first.id}/move-out`,
+      {
+        method: "POST",
+        session: societyA.chair,
+        body: JSON.stringify({ reason: "Sold first flat" }),
+      },
+    );
+    expect(movedOut.status).toBe(200);
+    expect(movedOut.body.status).toBe("moved_out");
+
+    const secondStill = await api<ResidentDetailDto>(
+      `/v1/admin/residents/${second.body.resident.id}`,
+      { session: societyA.chair },
+    );
+    expect(secondStill.body.status).toBe("active");
   });
 
   test("updating a resident edits both the person and the membership", async () => {

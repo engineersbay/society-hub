@@ -39,7 +39,11 @@ export function SocietySwitcher() {
     return (
       <div className="truncate rounded-lg bg-[var(--mist)]/60 px-3 py-2 text-sm font-medium text-[var(--leaf-dark)]">
         {currentName ?? "Your society"}
-        {user?.flatNumber ? ` · Flat ${user.flatNumber}` : ""}
+        {user?.flatNumbers?.length
+          ? ` · Flat ${user.flatNumbers.join(", ")}`
+          : user?.flatNumber
+            ? ` · Flat ${user.flatNumber}`
+            : ""}
       </div>
     );
   }

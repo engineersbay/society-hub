@@ -10,6 +10,8 @@ const user = {
   tenantId: "22222222-2222-2222-2222-222222222222",
   flatId: "flat-1",
   flatNumber: "A-101",
+  flatIds: ["flat-1"],
+  flatNumbers: ["A-101"],
   hasPin: false,
 };
 

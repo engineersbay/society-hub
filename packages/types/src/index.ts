@@ -46,8 +46,12 @@ export type UserDto = {
   username: string | null;
   role: Role;
   tenantId: string;
+  /** Primary / default flat for JWT + household (is_primary, then newest). */
   flatId: string | null;
   flatNumber: string | null;
+  /** All currently occupied flats in this society (multi-flat owners). */
+  flatIds: string[];
+  flatNumbers: string[];
   hasPin: boolean;
 };
 

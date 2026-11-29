@@ -61,12 +61,10 @@ export async function buildUserDto(
     .limit(1);
   if (!user) throw new AppError(404, "user_not_found", "User not found");
 
-  let flatId: string | null = null;
-  let flatNumber: string | null = null;
   // Staff (e.g. chairperson/president) may also live in a flat — attach it whenever present.
-  // A person can hold several memberships over time, so only the *live* one
-  // (`active_key = 'Y'`) may drive the session's flat.
-  const [res] = await db
+  // A person may hold several *concurrent* live memberships (multi-flat owners).
+  // JWT / household use the primary (is_primary, then newest); UserDto lists all.
+  const liveFlats = await db
     .select({
       flatId: residents.flatId,
       number: flats.number,
@@ -82,10 +80,13 @@ export async function buildUserDto(
         eq(flats.isDeleted, false),
       ),
     )
-    .orderBy(desc(residents.isPrimary), desc(residents.moveInDate))
-    .limit(1);
-  flatId = res?.flatId ?? null;
-  flatNumber = res?.number ?? null;
+    .orderBy(desc(residents.isPrimary), desc(residents.moveInDate));
+
+  const flatIds = [...new Set(liveFlats.map((r) => r.flatId))];
+  const flatNumbers = [
+    ...new Set(liveFlats.map((r) => r.number).filter(Boolean)),
+  ] as string[];
+  const primary = liveFlats[0] ?? null;
 
   return {
     id: user.id,
@@ -95,8 +96,10 @@ export async function buildUserDto(
     username: user.username,
     role: role === "admin" ? "chairperson" : role,
     tenantId,
-    flatId,
-    flatNumber,
+    flatId: primary?.flatId ?? null,
+    flatNumber: primary?.number ?? null,
+    flatIds,
+    flatNumbers,
     hasPin: Boolean(user.pinHash),
   };
 }

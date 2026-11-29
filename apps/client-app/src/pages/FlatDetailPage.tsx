@@ -188,6 +188,11 @@ export function FlatDetailPage() {
               <ShDetailItem label="Owner">
                 {flat.primaryOwner?.name ?? "—"}
               </ShDetailItem>
+              {flat.details?.directoryOwners ? (
+                <ShDetailItem label="Directory nameplate" testId="flat-directory-owners">
+                  {flat.details.directoryOwners}
+                </ShDetailItem>
+              ) : null}
               <ShDetailItem label="Owner phone">
                 {flat.primaryOwner?.phone ?? "—"}
               </ShDetailItem>

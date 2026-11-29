@@ -290,11 +290,17 @@ export const complaintRoutes = new Elysia({ prefix: "/v1/complaints" })
     ]);
     const parsed = createComplaintSchema.parse(body);
 
-    // Residents use their linked flat; staff may pick any tenant flat in-body.
+    // Residents use an occupied flat (primary by default; multi-flat may pick);
+    // staff may pick any tenant flat in-body.
+    const activeFlatIds = await listActiveFlatIdsForUser(
+      claims.tenantId,
+      claims.sub,
+    );
     const flatId = resolveComplaintFlatId({
       role: claims.role,
       linkedFlatId: claims.flatId,
       requestedFlatId: parsed.flatId,
+      activeFlatIds,
     });
 
     const [flat] = await db
