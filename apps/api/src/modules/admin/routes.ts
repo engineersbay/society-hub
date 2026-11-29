@@ -2,7 +2,9 @@ import { Elysia } from "elysia";
 import { and, count, eq } from "drizzle-orm";
 import {
   createInvitationSchema,
+  listProfileChangeRequestsSchema,
   residentImportSchema,
+  reviewProfileChangeRequestSchema,
 } from "@society-hub/validation";
 import type { FlatDto } from "@society-hub/types";
 import { db } from "../../db/client";
@@ -18,6 +20,11 @@ import { removeResidentFromTenant } from "./remove-resident";
 import { importResidentsCsvRows, previewResidentImport } from "./import-residents";
 import { listResidentsForTenant } from "./list-residents";
 import { listSocietyParkings } from "../manage/parking-service";
+import {
+  approveProfileChangeRequest,
+  listProfileChangeRequests,
+  rejectProfileChangeRequest,
+} from "../profile/change-requests";
 
 function parseDetails(raw: string | null): Record<string, string> | null {
   if (!raw) return null;
@@ -219,5 +226,38 @@ export const adminRoutes = new Elysia({ prefix: "/v1/admin" })
       tenantId: claims.tenantId,
       actorUserId: claims.sub,
       userId: params.userId,
+    });
+  })
+  .get("/profile-change-requests", async ({ auth, query }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    const parsed = listProfileChangeRequestsSchema.parse(query);
+    return listProfileChangeRequests({
+      tenantId: claims.tenantId,
+      status: parsed.status,
+      page: parsed.page,
+      limit: parsed.limit,
+    });
+  })
+  .post("/profile-change-requests/:id/approve", async ({ auth, params, body }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    const parsed = reviewProfileChangeRequestSchema.parse(body ?? {});
+    return approveProfileChangeRequest({
+      tenantId: claims.tenantId,
+      actorUserId: claims.sub,
+      requestId: params.id,
+      note: parsed.note,
+    });
+  })
+  .post("/profile-change-requests/:id/reject", async ({ auth, params, body }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    const parsed = reviewProfileChangeRequestSchema.parse(body ?? {});
+    return rejectProfileChangeRequest({
+      tenantId: claims.tenantId,
+      actorUserId: claims.sub,
+      requestId: params.id,
+      note: parsed.note,
     });
   });

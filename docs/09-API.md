@@ -268,10 +268,18 @@ Auth required unless noted. **Staff** = society staff roles. **Platform** = `sup
 
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
-| GET | `/` | Yes | Full `ResidentProfileDto`: identity, society, flat (PNG, family counts, parking), **membership** (status, verification, rejection reason, move-in/out), family, documents, communication preferences, and this user's `vehicles` |
-| PATCH | `/` | Yes | Partial upsert. Accepts `name`, structured emergency contact, `vehicleNumber`, `communicationPreferences`, `vehicles`, PNG, `adultCount` / `childCount` / `seniorCitizenCount`, allotted `parkingSlot` / `parkingSlotId`. Household fields need a linked flat (`400 no_flat` otherwise). **Cannot** change resident type, membership status or verification — those require an Admin. |
+| GET | `/` | Yes | Full `ResidentProfileDto` plus `pendingChangeRequest` when the caller has a pending registry change. |
+| PATCH | `/` | Yes | **Queues** registry fields (name, emergency contact, vehicles, PNG, family counts, parking) as a pending change request — live data unchanged until staff approve. `communicationPreferences` apply immediately. Household fields need a linked flat (`400 no_flat`). Response includes `pendingChangeRequest`. |
 | POST | `/documents` | Yes | `multipart` field `file` + `docType`, `documentNumber?`, `expiresAt?`. Image or PDF, ≤10 MB. |
 | GET | `/documents/:id/file` | Yes | Streams the caller's **own** document. Another resident gets `403`; another society gets `404`. |
+
+Staff review — `/v1/admin/profile-change-requests`:
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| GET | `/` | Society staff | Paginated pending (default) / filtered by `status`. Cross-tenant → empty / 404. |
+| POST | `/:id/approve` | Society staff | Applies proposed patch; `400` if not pending. |
+| POST | `/:id/reject` | Society staff | `{ note? }` — leaves live data unchanged. |
 
 ### 6.4 Manage (platform) — `/v1/manage/societies`
 

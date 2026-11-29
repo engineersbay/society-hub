@@ -210,21 +210,20 @@ export function AccountPage() {
     setFamilyMessage(null);
     setFamilyBusy(true);
     try {
-      const res = draft.userId
-        ? await client.updateHouseholdMember(draft.userId, {
+      await (draft.userId
+        ? client.updateHouseholdMember(draft.userId, {
             name: draft.name,
             phone: draft.phone,
             email: draft.email || null,
           })
-        : await client.addHouseholdMember({
+        : client.addHouseholdMember({
             name: draft.name,
             phone: draft.phone,
             email: draft.email || null,
-          });
+          }));
       setFamilyMessage(
-        `${draft.userId ? "Updated" : "Added"} ${res.user.name ?? res.user.phone}. They can log in with this number and raise complaints.`,
+        `${draft.userId ? "Update" : "Add"} sent for society office approval. Live household stays unchanged until approved.`,
       );
-      setHousehold(await client.listHouseholdMembers());
     } catch (err) {
       setFamilyError(err instanceof ApiClientError ? err.body.message : "Failed");
       throw err;
@@ -332,6 +331,11 @@ export function AccountPage() {
           communicationPreferences: prefs ?? undefined,
         });
         applyProfile(next);
+        setProfileMessage(
+          next.pendingChangeRequest
+            ? "Submitted for society office approval. Live details stay unchanged until approved."
+            : "Profile updated.",
+        );
         try {
           setParkings((await client.listParkingSlots()).items);
         } catch {
@@ -343,8 +347,12 @@ export function AccountPage() {
           communicationPreferences: prefs ?? undefined,
         });
         applyProfile(next);
+        setProfileMessage(
+          next.pendingChangeRequest
+            ? "Submitted for society office approval. Live details stay unchanged until approved."
+            : "Profile updated.",
+        );
       }
-      setProfileMessage("Profile updated.");
     } catch (err) {
       setProfileError(err instanceof ApiClientError ? err.body.message : "Failed");
     }
@@ -421,6 +429,14 @@ export function AccountPage() {
             {membership.verificationStatus === "rejected" && membership.rejectionReason && (
               <p className="text-sm text-[var(--danger)]" data-testid="account-rejection-reason">
                 Reason: {membership.rejectionReason}
+              </p>
+            )}
+            {profile?.pendingChangeRequest && (
+              <p
+                className="rounded-lg border border-[var(--sand)] bg-[var(--mist)]/50 px-3 py-2 text-sm"
+                data-testid="account-pending-change"
+              >
+                Detail changes are waiting for society office approval.
               </p>
             )}
           </div>
@@ -656,8 +672,9 @@ export function AccountPage() {
                               setFamilyBusy(true);
                               try {
                                 await client.removeHouseholdMember(person.userId);
-                                setFamilyMessage(`Removed ${person.name ?? person.phone}`);
-                                setHousehold(await client.listHouseholdMembers());
+                                setFamilyMessage(
+                                  "Removal sent for society office approval. Live household stays unchanged until approved.",
+                                );
                               } catch (err) {
                                 setFamilyError(
                                   err instanceof ApiClientError ? err.body.message : "Failed",

@@ -81,6 +81,22 @@ describe("vehicle entry", () => {
       }),
     });
     expect(saved.status).toBe(200);
+    const savedBody = (await saved.json()) as {
+      pendingChangeRequest: { id: string } | null;
+    };
+    expect(savedBody.pendingChangeRequest?.id).toBeTruthy();
+    const approved = await fetch(
+      `${base}/v1/admin/profile-change-requests/${savedBody.pendingChangeRequest!.id}/approve`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${admin.tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(200);
 
     const ownerCheck = await fetch(
       `${base}/v1/vehicles/check?q=${encodeURIComponent("mh 12-e 0001")}`,

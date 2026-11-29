@@ -42,7 +42,7 @@ import {
   resolveMembership,
   resolveRoleForTenant,
 } from "../../lib/auth-context";
-import { applyResidentProfilePatch, getProfileDto } from "../profile/routes";
+import { handleResidentProfilePatch } from "../profile/routes";
 import {
   claimsFromGoogleIdToken,
   findOnboardedGoogleUser,
@@ -522,6 +522,5 @@ export const authRoutes = new Elysia({ prefix: "/v1/auth" })
   .patch("/profile", async ({ auth, body }) => {
     const claims = requireAuth(auth);
     const parsed = updateResidentProfileSchema.parse(body);
-    await applyResidentProfilePatch(claims.tenantId, claims.sub, parsed);
-    return getProfileDto(claims.tenantId, claims.sub);
+    return handleResidentProfilePatch(claims.tenantId, claims.sub, parsed);
   });
