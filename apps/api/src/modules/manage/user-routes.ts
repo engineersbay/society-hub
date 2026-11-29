@@ -180,6 +180,16 @@ export const manageUserRoutes = new Elysia({ prefix: "/v1/manage/users" })
       }),
     );
   })
+  /** One-time OTP for an onboarded phone — returned to Super Admin to share out-of-band. */
+  .post("/otp/issue", async ({ auth, body }) => {
+    const claims = requireAuth(auth);
+    requirePlatform(claims);
+    const { issueBootstrapOtp } = await import("./issue-otp");
+    return issueBootstrapOtp({
+      actorUserId: claims.sub,
+      phone: (body as { phone?: string })?.phone ?? "",
+    });
+  })
   .get("/:id", async ({ auth, params }) => {
     const claims = requireAuth(auth);
     requirePlatform(claims);

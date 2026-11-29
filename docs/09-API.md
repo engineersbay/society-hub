@@ -273,6 +273,12 @@ Auth required unless noted. **Staff** = society staff roles. **Platform** = `sup
 | POST | `/documents` | Yes | `multipart` field `file` + `docType`, `documentNumber?`, `expiresAt?`. Image or PDF, ≤10 MB. |
 | GET | `/documents/:id/file` | Yes | Streams the caller's **own** document. Another resident gets `403`; another society gets `404`. |
 
+### 6.3b Bootstrap OTP (platform) — `/v1/manage/users`
+
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| POST | `/otp/issue` | Platform | `{ phone }` — issues a **one-time** OTP for an already-onboarded phone and **returns the code once** so Super Admin can share it out-of-band (WhatsApp). Prior unused OTPs for that phone are consumed. Expires in 24h. `404 not_onboarded` if the phone has no user. |
+
 ### 6.4 Manage (platform) — `/v1/manage/societies`
 
 | Method | Path | Auth | Notes |
