@@ -35,6 +35,7 @@ import type {
   DashboardStatsDto,
   PilotReadinessDto,
   ResidentProfileDto,
+  ProfileChangeRequestDto,
   ResidentSummaryDto,
   ResidentDetailDto,
   ResidentDocumentDto,
@@ -297,22 +298,61 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       phone?: string | null;
       email?: string | null;
     }) =>
-      request<{ user: UserDto }>("/v1/household/members", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
+      request<{ pendingChangeRequest: ProfileChangeRequestDto }>(
+        "/v1/household/members",
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+      ),
     updateHouseholdMember: (
       userId: string,
       body: { name: string; phone?: string | null; email?: string | null },
     ) =>
-      request<{ user: UserDto }>(`/v1/household/members/${userId}`, {
-        method: "PATCH",
-        body: JSON.stringify(body),
-      }),
+      request<{ pendingChangeRequest: ProfileChangeRequestDto }>(
+        `/v1/household/members/${userId}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        },
+      ),
     removeHouseholdMember: (userId: string) =>
-      request<{ ok: true }>(`/v1/household/members/${userId}`, {
-        method: "DELETE",
-      }),
+      request<{ pendingChangeRequest: ProfileChangeRequestDto }>(
+        `/v1/household/members/${userId}`,
+        {
+          method: "DELETE",
+        },
+      ),
+    listProfileChangeRequests: (params?: {
+      page?: number;
+      limit?: number;
+      status?: "pending" | "approved" | "rejected";
+    }) => {
+      const q = new URLSearchParams();
+      if (params?.page) q.set("page", String(params.page));
+      if (params?.limit) q.set("limit", String(params.limit));
+      if (params?.status) q.set("status", params.status);
+      const qs = q.toString();
+      return request<Paginated<ProfileChangeRequestDto>>(
+        `/v1/admin/profile-change-requests${qs ? `?${qs}` : ""}`,
+      );
+    },
+    approveProfileChangeRequest: (id: string, note?: string | null) =>
+      request<ProfileChangeRequestDto>(
+        `/v1/admin/profile-change-requests/${id}/approve`,
+        {
+          method: "POST",
+          body: JSON.stringify({ note: note ?? null }),
+        },
+      ),
+    rejectProfileChangeRequest: (id: string, note?: string | null) =>
+      request<ProfileChangeRequestDto>(
+        `/v1/admin/profile-change-requests/${id}/reject`,
+        {
+          method: "POST",
+          body: JSON.stringify({ note: note ?? null }),
+        },
+      ),
     removeResident: (userId: string) =>
       request<{ ok: true }>(`/v1/admin/residents/by-user/${userId}`, {
         method: "DELETE",

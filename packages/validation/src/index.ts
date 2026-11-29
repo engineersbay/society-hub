@@ -575,6 +575,16 @@ export const updateResidentProfileSchema = z
     parkingSlotId: z.string().uuid().optional().nullable(),
   });
 
+export const listProfileChangeRequestsSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.enum(["pending", "approved", "rejected"]).default("pending"),
+});
+
+export const reviewProfileChangeRequestSchema = z.object({
+  note: z.string().max(500).optional().nullable(),
+});
+
 /** Society-admin team management (distinct from the platform-only Manage flow). */
 export const addTeamMemberSchema = z
   .object({

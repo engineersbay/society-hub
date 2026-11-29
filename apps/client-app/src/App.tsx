@@ -23,6 +23,7 @@ import { ParkingPage } from "./pages/ParkingPage";
 import { BookingsPage } from "./pages/BookingsPage";
 import { OnboardPage } from "./pages/OnboardPage";
 import { ResidentsPage } from "./pages/ResidentsPage";
+import { ProfileChangesPage } from "./pages/ProfileChangesPage";
 import { ResidentDetailPage } from "./pages/ResidentDetailPage";
 import { FlatsPage } from "./pages/FlatsPage";
 import { FlatDetailPage } from "./pages/FlatDetailPage";
@@ -96,6 +97,7 @@ export function App() {
         <Route path="parking" element={<ParkingPage />} />
         <Route path="bookings" element={<BookingsPage />} />
         <Route path="residents" element={<ResidentsPage />} />
+        <Route path="detail-changes" element={<ProfileChangesPage />} />
         <Route path="residents/:id" element={<ResidentDetailPage />} />
         <Route path="flats" element={<FlatsPage />} />
         <Route path="flats/:id" element={<FlatDetailPage />} />
