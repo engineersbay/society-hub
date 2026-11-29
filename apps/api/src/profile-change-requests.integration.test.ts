@@ -153,4 +153,80 @@ describe("profile change requests", () => {
     expect(body.communicationPreferences.email).toBe(false);
     expect(body.pendingChangeRequest).toBeNull();
   });
+
+  test("owner household add waits for staff approval", async () => {
+    const resident = await otpLogin("8888888888");
+    const admin = await otpLogin("9999999999");
+    const rAuth = { Authorization: `Bearer ${resident.tokens.accessToken}` };
+    const aAuth = { Authorization: `Bearer ${admin.tokens.accessToken}` };
+    const phone = `81${String(Date.now()).slice(-8)}`;
+
+    const added = await fetch(`${base}/v1/household/members`, {
+      method: "POST",
+      headers: { ...rAuth, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Pending Child", phone }),
+    });
+    expect(added.status).toBe(200);
+    const queued = (await added.json()) as {
+      pendingChangeRequest: { id: string; kind: string };
+    };
+    expect(queued.pendingChangeRequest.kind).toBe("household_add");
+
+    const beforeApprove = await fetch(`${base}/v1/household/members`, { headers: rAuth });
+    const beforeRows = (await beforeApprove.json()) as { phone: string | null }[];
+    expect(beforeRows.some((r) => r.phone === phone)).toBe(false);
+
+    const approved = await fetch(
+      `${base}/v1/admin/profile-change-requests/${queued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...aAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(200);
+
+    const after = await fetch(`${base}/v1/household/members`, { headers: rAuth });
+    const afterRows = (await after.json()) as { phone: string | null; userId: string }[];
+    const member = afterRows.find((r) => r.phone === phone);
+    expect(member).toBeTruthy();
+
+    const removed = await fetch(`${base}/v1/household/members/${member!.userId}`, {
+      method: "DELETE",
+      headers: rAuth,
+    });
+    expect(removed.status).toBe(200);
+    const removeQueued = (await removed.json()) as {
+      pendingChangeRequest: { id: string };
+    };
+    const approveRemove = await fetch(
+      `${base}/v1/admin/profile-change-requests/${removeQueued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...aAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approveRemove.status).toBe(200);
+
+    const twice = await fetch(
+      `${base}/v1/admin/profile-change-requests/${queued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...aAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(twice.status).toBe(400);
+
+    const missing = await fetch(
+      `${base}/v1/admin/profile-change-requests/${crypto.randomUUID()}/reject`,
+      {
+        method: "POST",
+        headers: { ...aAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({ note: "gone" }),
+      },
+    );
+    expect(missing.status).toBe(404);
+  });
 });

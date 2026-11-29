@@ -51,6 +51,7 @@ COV_LOG="$(mktemp)"
 if ! DEV_AUTH=true bun test --coverage \
     apps/api/src/api.integration.test.ts \
     apps/api/src/residents.integration.test.ts \
+    apps/api/src/profile-change-requests.integration.test.ts \
     apps/api/src/visitor-pass.integration.test.ts \
     apps/api/src/communications.integration.test.ts \
     apps/api/src/vehicles.integration.test.ts \
