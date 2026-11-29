@@ -53,6 +53,7 @@ export const householdRoutes = new Elysia({ prefix: "/v1/household" })
         name: parsed.name,
         phone: parsed.phone ?? null,
         email: parsed.email ?? null,
+        dateOfBirth: parsed.dateOfBirth ?? null,
       },
     });
     return { pendingChangeRequest: pending };
@@ -78,6 +79,7 @@ export const householdRoutes = new Elysia({ prefix: "/v1/household" })
         name: parsed.name,
         phone: parsed.phone ?? null,
         email: parsed.email ?? null,
+        dateOfBirth: parsed.dateOfBirth ?? null,
       },
     });
     return { pendingChangeRequest: pending };

@@ -127,6 +127,43 @@ export const optionalFamilyCountSchema = z.coerce
   .max(50)
   .optional();
 
+/** Optional calendar date YYYY-MM-DD; not in the future; year ≥ 1900. */
+export const optionalDateOfBirthSchema = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+    .nullable()
+    .optional()
+    .superRefine((val, ctx) => {
+      if (val == null) return;
+      const [y, m, d] = val.split("-").map(Number);
+      const parsed = new Date(Date.UTC(y!, m! - 1, d!));
+      if (
+        Number.isNaN(parsed.getTime()) ||
+        parsed.getUTCFullYear() !== y ||
+        parsed.getUTCMonth() !== m! - 1 ||
+        parsed.getUTCDate() !== d
+      ) {
+        ctx.addIssue({ code: "custom", message: "Invalid date" });
+        return;
+      }
+      if (y! < 1900) {
+        ctx.addIssue({ code: "custom", message: "Year must be 1900 or later" });
+        return;
+      }
+      const today = new Date();
+      const todayUtc = Date.UTC(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate(),
+      );
+      if (parsed.getTime() > todayUtc) {
+        ctx.addIssue({ code: "custom", message: "Date of birth cannot be in the future" });
+      }
+    }),
+);
+
 const startingPinSchema = z.string().regex(/^\d{4,6}$/).optional();
 
 export const onboardResidentSchema = z
@@ -191,10 +228,34 @@ export const updateResidentSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   phone: z.string().min(10).max(15).optional(),
   email: z.string().email().max(200).optional().nullable(),
+  dateOfBirth: optionalDateOfBirthSchema,
   residentType: residentTypeEnum.optional(),
   isPrimary: z.boolean().optional(),
   moveInDate: z.string().max(40).optional().nullable(),
   remarks: z.string().max(500).optional().nullable(),
+  /** Staff replace this person's vehicle list immediately (no change-request). */
+  vehicles: z.array(residentVehicleSchema).max(50).optional(),
+  emergencyContact: z.string().max(40).optional().nullable(),
+  emergencyContactName: z.string().max(120).optional().nullable(),
+  emergencyContactRelation: z.string().max(40).optional().nullable(),
+  emergencyContactPhone: z.string().max(20).optional().nullable(),
+  pngGasConnection: z.boolean().optional(),
+  adultCount: optionalFamilyCountSchema,
+  childCount: optionalFamilyCountSchema,
+  seniorCitizenCount: optionalFamilyCountSchema,
+  parkingSlot: z.string().max(32).optional().nullable(),
+  parkingSlotId: z.string().uuid().optional().nullable(),
+});
+
+/** Staff immediate edit of flat registry fields (PNG, ages, parking). */
+export const updateFlatRegistrySchema = z.object({
+  floor: z.coerce.number().int().min(0).max(200).optional().nullable(),
+  parkingSlot: z.string().max(32).optional().nullable(),
+  parkingSlotId: z.string().uuid().optional().nullable(),
+  pngGasConnection: z.boolean().optional(),
+  adultCount: optionalFamilyCountSchema,
+  childCount: optionalFamilyCountSchema,
+  seniorCitizenCount: optionalFamilyCountSchema,
 });
 
 export const rejectResidentSchema = z.object({
@@ -214,8 +275,15 @@ export const moveOutResidentSchema = z.object({
 export const createFamilyMemberSchema = z.object({
   name: z.string().min(1).max(120),
   relationship: familyRelationshipEnum.default("other"),
-  phone: z.string().max(20).optional().nullable(),
-  email: z.string().email().max(200).optional().nullable(),
+  phone: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    z.string().max(20).optional().nullable(),
+  ),
+  email: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    z.string().email().max(200).optional().nullable(),
+  ),
+  dateOfBirth: optionalDateOfBirthSchema,
 });
 
 export const updateFamilyMemberSchema = createFamilyMemberSchema.partial();
@@ -241,6 +309,7 @@ export const addHouseholdMemberSchema = z.object({
     (v) => (typeof v === "string" && v.trim() === "" ? null : v),
     z.string().email().max(200).optional().nullable(),
   ),
+  dateOfBirth: optionalDateOfBirthSchema,
 });
 
 export const createComplaintSchema = z.object({
@@ -560,6 +629,7 @@ const communicationPreferencesSchema = z.object({
 export const updateResidentProfileSchema = z
   .object({
     name: z.string().min(1).max(120).optional(),
+    dateOfBirth: optionalDateOfBirthSchema,
     emergencyContact: z.string().max(40).optional().nullable(),
     emergencyContactName: z.string().max(120).optional().nullable(),
     emergencyContactRelation: z.string().max(40).optional().nullable(),

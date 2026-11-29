@@ -40,6 +40,7 @@ import {
   loginPasswordSchema,
   loginPinSchema,
   onboardResidentSchema,
+  optionalDateOfBirthSchema,
   addHouseholdMemberSchema,
   addSocietyTeamMemberSchema,
   updateSocietyTeamMemberSchema,
@@ -63,6 +64,30 @@ import {
 } from "./index";
 
 describe("validation schemas", () => {
+  test("optionalDateOfBirthSchema accepts valid past date", () => {
+    expect(optionalDateOfBirthSchema.parse("1990-03-15")).toBe("1990-03-15");
+    expect(optionalDateOfBirthSchema.parse("")).toBeNull();
+    expect(optionalDateOfBirthSchema.parse(null)).toBeNull();
+  });
+
+  test("optionalDateOfBirthSchema rejects future and invalid dates", () => {
+    expect(() => optionalDateOfBirthSchema.parse("2999-01-01")).toThrow();
+    expect(() => optionalDateOfBirthSchema.parse("1899-12-31")).toThrow();
+    expect(() => optionalDateOfBirthSchema.parse("not-a-date")).toThrow();
+    expect(() => optionalDateOfBirthSchema.parse("2020-13-40")).toThrow();
+  });
+
+  test("createFamilyMemberSchema accepts email and dateOfBirth", () => {
+    const parsed = createFamilyMemberSchema.parse({
+      name: "Trupti",
+      relationship: "spouse",
+      email: "trupti@example.com",
+      dateOfBirth: "1992-04-15",
+    });
+    expect(parsed.email).toBe("trupti@example.com");
+    expect(parsed.dateOfBirth).toBe("1992-04-15");
+  });
+
   test("requestOtpSchema accepts valid phone", () => {
     expect(requestOtpSchema.parse({ phone: "8888888888" }).phone).toBe(
       "8888888888",

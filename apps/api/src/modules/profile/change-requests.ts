@@ -9,7 +9,10 @@ import type { updateResidentProfileSchema } from "@society-hub/validation";
 import { db } from "../../db/client";
 import {
   flats,
+  parkingSlots,
   profileChangeRequests,
+  residentProfiles,
+  residentVehicles,
   residents,
   users,
 } from "../../db/schema";
@@ -25,6 +28,7 @@ type ProfilePatch = z.infer<typeof updateResidentProfileSchema>;
 
 const REGISTRY_KEYS: (keyof ProfilePatch)[] = [
   "name",
+  "dateOfBirth",
   "emergencyContact",
   "emergencyContactName",
   "emergencyContactRelation",
@@ -286,6 +290,147 @@ export async function submitHouseholdChangeRequest(input: {
   return toDto(row!);
 }
 
+/** Live values for proposed keys so staff can compare before approve. */
+async function currentSnapshotForProposed(
+  tenantId: string,
+  userId: string,
+  proposed: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const keys = Object.keys(proposed);
+  if (keys.length === 0) return {};
+
+  const needsUser = keys.includes("name") || keys.includes("dateOfBirth");
+  const needsProfile = keys.some((k) =>
+    [
+      "emergencyContact",
+      "emergencyContactName",
+      "emergencyContactRelation",
+      "emergencyContactPhone",
+      "vehicleNumber",
+    ].includes(k),
+  );
+  const needsFlat = keys.some((k) =>
+    [
+      "pngGasConnection",
+      "adultCount",
+      "childCount",
+      "seniorCitizenCount",
+      "parkingSlot",
+      "parkingSlotId",
+    ].includes(k),
+  );
+  const needsVehicles = keys.includes("vehicles");
+
+  const [[user], [profile], membership, vehicles] = await Promise.all([
+    needsUser
+      ? db
+          .select({ name: users.name, dateOfBirth: users.dateOfBirth })
+          .from(users)
+          .where(eq(users.id, userId))
+          .limit(1)
+      : Promise.resolve(
+          [] as Array<{ name: string | null; dateOfBirth: string | null }>,
+        ),
+    needsProfile
+      ? db
+          .select()
+          .from(residentProfiles)
+          .where(
+            and(
+              eq(residentProfiles.tenantId, tenantId),
+              eq(residentProfiles.userId, userId),
+              eq(residentProfiles.isDeleted, false),
+            ),
+          )
+          .limit(1)
+      : Promise.resolve([] as Array<typeof residentProfiles.$inferSelect>),
+    needsFlat || needsVehicles
+      ? findLiveMembership(tenantId, userId)
+      : Promise.resolve(null),
+    needsVehicles
+      ? db
+          .select({
+            kind: residentVehicles.kind,
+            registrationNumber: residentVehicles.registrationNumber,
+            parkingPurchased: residentVehicles.parkingPurchased,
+            parkingSlot: residentVehicles.parkingSlot,
+          })
+          .from(residentVehicles)
+          .where(
+            and(
+              eq(residentVehicles.tenantId, tenantId),
+              eq(residentVehicles.userId, userId),
+              eq(residentVehicles.isDeleted, false),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+
+  const [flat] =
+    needsFlat && membership
+      ? await db
+          .select({
+            pngGasConnection: flats.pngGasConnection,
+            adultCount: flats.adultCount,
+            childCount: flats.childCount,
+            seniorCitizenCount: flats.seniorCitizenCount,
+            parkingSlot: flats.parkingSlot,
+          })
+          .from(flats)
+          .where(and(eq(flats.id, membership.flatId), eq(flats.isDeleted, false)))
+          .limit(1)
+      : [];
+
+  const [assignedLot] =
+    keys.includes("parkingSlotId") && membership
+      ? await db
+          .select({ id: parkingSlots.id })
+          .from(parkingSlots)
+          .where(
+            and(
+              eq(parkingSlots.tenantId, tenantId),
+              eq(parkingSlots.flatId, membership.flatId),
+              eq(parkingSlots.isDeleted, false),
+            ),
+          )
+          .limit(1)
+      : [];
+
+  const current: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (key === "name") current.name = user?.name ?? null;
+    else if (key === "dateOfBirth")
+      current.dateOfBirth = user?.dateOfBirth ?? null;
+    else if (key === "emergencyContact")
+      current.emergencyContact = profile?.emergencyContact ?? null;
+    else if (key === "emergencyContactName")
+      current.emergencyContactName = profile?.emergencyContactName ?? null;
+    else if (key === "emergencyContactRelation")
+      current.emergencyContactRelation = profile?.emergencyContactRelation ?? null;
+    else if (key === "emergencyContactPhone")
+      current.emergencyContactPhone = profile?.emergencyContactPhone ?? null;
+    else if (key === "vehicleNumber")
+      current.vehicleNumber = profile?.vehicleNumber ?? null;
+    else if (key === "pngGasConnection")
+      current.pngGasConnection = Boolean(flat?.pngGasConnection);
+    else if (key === "adultCount") current.adultCount = Number(flat?.adultCount ?? 0);
+    else if (key === "childCount") current.childCount = Number(flat?.childCount ?? 0);
+    else if (key === "seniorCitizenCount")
+      current.seniorCitizenCount = Number(flat?.seniorCitizenCount ?? 0);
+    else if (key === "parkingSlot") current.parkingSlot = flat?.parkingSlot ?? null;
+    else if (key === "parkingSlotId") current.parkingSlotId = assignedLot?.id ?? null;
+    else if (key === "vehicles") {
+      current.vehicles = vehicles.map((v) => ({
+        kind: v.kind,
+        registrationNumber: v.registrationNumber,
+        parkingPurchased: Boolean(v.parkingPurchased),
+        parkingSlot: v.parkingSlot,
+      }));
+    }
+  }
+  return current;
+}
+
 export async function listProfileChangeRequests(input: {
   tenantId: string;
   status: "pending" | "approved" | "rejected";
@@ -315,14 +460,64 @@ export async function listProfileChangeRequests(input: {
     .limit(input.limit)
     .offset((input.page - 1) * input.limit);
 
-  return {
-    items: rows.map((r) =>
-      toDto(r.req, {
+  const items = await Promise.all(
+    rows.map(async (r) => {
+      const dto = toDto(r.req, {
         userId: r.req.userId,
         requesterName: r.name,
         flatNumber: r.flatNumber,
-      }),
-    ),
+      });
+      if (dto.kind === "profile") {
+        dto.current = await currentSnapshotForProposed(
+          input.tenantId,
+          r.req.userId,
+          dto.proposed,
+        );
+      } else if (
+        dto.kind === "household_update" ||
+        dto.kind === "household_remove"
+      ) {
+        const memberId =
+          typeof dto.proposed.userId === "string" ? dto.proposed.userId : null;
+        if (memberId) {
+          const [member] = await db
+            .select({
+              name: users.name,
+              phone: users.phone,
+              email: users.email,
+              dateOfBirth: users.dateOfBirth,
+            })
+            .from(users)
+            .where(eq(users.id, memberId))
+            .limit(1);
+          dto.current = member
+            ? {
+                name: member.name,
+                phone: member.phone,
+                email: member.email,
+                dateOfBirth: member.dateOfBirth,
+                userId: memberId,
+              }
+            : null;
+          if (
+            dto.kind === "household_remove" &&
+            member?.name &&
+            dto.proposed.name === undefined
+          ) {
+            dto.proposed = { ...dto.proposed, name: member.name };
+          }
+        } else {
+          dto.current = null;
+        }
+      } else {
+        dto.current = null;
+      }
+      return dto;
+    }),
+  );
+
+  return {
+    items,
     page: input.page,
     limit: input.limit,
     total: Number(totalRow?.c ?? 0),
@@ -361,10 +556,13 @@ export async function approveProfileChangeRequest(input: {
 
   if (row.kind === "profile") {
     const patch = proposed as ProfilePatch;
-    if (patch.name !== undefined) {
+    const userPatch: Partial<typeof users.$inferInsert> = {};
+    if (patch.name !== undefined) userPatch.name = patch.name;
+    if (patch.dateOfBirth !== undefined) userPatch.dateOfBirth = patch.dateOfBirth;
+    if (Object.keys(userPatch).length > 0) {
       await db
         .update(users)
-        .set({ name: patch.name, updatedBy: input.actorUserId })
+        .set({ ...userPatch, updatedBy: input.actorUserId })
         .where(eq(users.id, row.userId));
     }
     await applyResidentProfilePatch(input.tenantId, row.userId, patch);
@@ -385,6 +583,8 @@ export async function approveProfileChangeRequest(input: {
       name: String(proposed.name ?? ""),
       phone: String(proposed.phone ?? "").replace(/\D/g, "") || null,
       email: (proposed.email as string | null | undefined) ?? null,
+      dateOfBirth:
+        (proposed.dateOfBirth as string | null | undefined) ?? undefined,
       flatId: row.flatId,
       isOwner: false,
       ...(row.kind === "household_update"

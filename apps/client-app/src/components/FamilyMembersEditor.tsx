@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { SocietyResidentDto } from "@society-hub/types";
-import { ShField, ShFormGrid } from "@society-hub/ui";
+import { formatDateOfBirth, ShDatePicker, ShField, ShFormGrid } from "@society-hub/ui";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export type FamilyMemberDraft = {
@@ -10,6 +10,7 @@ export type FamilyMemberDraft = {
   /** Empty for minors / dependents without a mobile. */
   phone: string;
   email: string;
+  dateOfBirth: string | null;
 };
 
 export function FamilyMembersEditor({
@@ -38,6 +39,7 @@ export function FamilyMembersEditor({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SocietyResidentDto | null>(null);
 
   function openAdd() {
@@ -45,6 +47,7 @@ export function FamilyMembersEditor({
     setName("");
     setPhone("");
     setEmail("");
+    setDateOfBirth(null);
     setDialogOpen(true);
   }
 
@@ -53,6 +56,7 @@ export function FamilyMembersEditor({
     setName(person.name ?? "");
     setPhone(person.phone ?? "");
     setEmail(person.email ?? "");
+    setDateOfBirth(person.dateOfBirth ?? null);
     setDialogOpen(true);
   }
 
@@ -70,6 +74,7 @@ export function FamilyMembersEditor({
         name: name.trim(),
         phone: phone.trim(),
         email: email.trim(),
+        dateOfBirth,
       });
       setDialogOpen(false);
       setEditing(null);
@@ -116,6 +121,7 @@ export function FamilyMembersEditor({
                 <th>Role</th>
                 <th>Mobile</th>
                 <th>Email</th>
+                <th>Birthday</th>
                 {!readOnly ? <th>Actions</th> : null}
               </tr>
             </thead>
@@ -128,6 +134,7 @@ export function FamilyMembersEditor({
                   </td>
                   <td>{person.phone ?? "—"}</td>
                   <td>{person.email ?? "—"}</td>
+                  <td>{formatDateOfBirth(person.dateOfBirth)}</td>
                   {!readOnly ? (
                     <td>
                       {person.isOwner ? (
@@ -238,6 +245,12 @@ export function FamilyMembersEditor({
                     placeholder="Optional"
                   />
                 </ShField>
+                <ShDatePicker
+                  id={`${testId}-dob`}
+                  value={dateOfBirth}
+                  onChange={setDateOfBirth}
+                  testId={`${testId}-dob`}
+                />
                 <p className="sh-span-2 text-xs text-black/50">
                   Phone is only needed if this person will log in. Minors can be
                   saved with name only.

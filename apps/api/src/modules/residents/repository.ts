@@ -279,6 +279,7 @@ export async function listFamilyMembers(
     relationship: r.relationship,
     phone: r.phone,
     email: r.email,
+    dateOfBirth: r.dateOfBirth ?? null,
     linkedUserId: r.linkedUserId,
     createdAt: r.createdAt,
   }));
@@ -532,6 +533,7 @@ export async function getFlatWithStructure(tenantId: string, flatId: string) {
       number: flats.number,
       floor: flats.floor,
       parkingSlot: flats.parkingSlot,
+      pngGasConnection: flats.pngGasConnection,
       adultCount: flats.adultCount,
       childCount: flats.childCount,
       seniorCitizenCount: flats.seniorCitizenCount,

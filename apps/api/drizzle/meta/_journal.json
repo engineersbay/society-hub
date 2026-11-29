@@ -176,6 +176,13 @@
       "when": 1790100000000,
       "tag": "0024_profile_change_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1790200000000,
+      "tag": "0025_date_of_birth",
+      "breakpoints": true
     }
   ]
 }

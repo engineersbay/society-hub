@@ -248,6 +248,7 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       }),
     updateProfile: (body: {
       name?: string;
+      dateOfBirth?: string | null;
       emergencyContact?: string | null;
       emergencyContactName?: string | null;
       emergencyContactRelation?: string | null;
@@ -297,6 +298,7 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       name: string;
       phone?: string | null;
       email?: string | null;
+      dateOfBirth?: string | null;
     }) =>
       request<{ pendingChangeRequest: ProfileChangeRequestDto }>(
         "/v1/household/members",
@@ -307,7 +309,12 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       ),
     updateHouseholdMember: (
       userId: string,
-      body: { name: string; phone?: string | null; email?: string | null },
+      body: {
+        name: string;
+        phone?: string | null;
+        email?: string | null;
+        dateOfBirth?: string | null;
+      },
     ) =>
       request<{ pendingChangeRequest: ProfileChangeRequestDto }>(
         `/v1/household/members/${userId}`,
@@ -419,10 +426,27 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
         name?: string;
         phone?: string;
         email?: string | null;
+        dateOfBirth?: string | null;
         residentType?: ResidentType;
         isPrimary?: boolean;
         moveInDate?: string | null;
         remarks?: string | null;
+        vehicles?: Array<{
+          kind: "two_wheeler" | "four_wheeler";
+          registrationNumber?: string | null;
+          parkingPurchased?: boolean;
+          parkingSlot?: string | null;
+        }>;
+        emergencyContact?: string | null;
+        emergencyContactName?: string | null;
+        emergencyContactRelation?: string | null;
+        emergencyContactPhone?: string | null;
+        pngGasConnection?: boolean;
+        adultCount?: number;
+        childCount?: number;
+        seniorCitizenCount?: number;
+        parkingSlot?: string | null;
+        parkingSlotId?: string | null;
       },
     ) =>
       request<ResidentDetailDto>(`/v1/admin/residents/${id}`, {
@@ -474,11 +498,27 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
         relationship: FamilyRelationship;
         phone?: string | null;
         email?: string | null;
+        dateOfBirth?: string | null;
       },
     ) =>
       request<ResidentFamilyMemberDto[]>(
         `/v1/admin/residents/${residentId}/family`,
         { method: "POST", body: JSON.stringify(body) },
+      ),
+    updateFamilyMember: (
+      residentId: string,
+      familyId: string,
+      body: {
+        name?: string;
+        relationship?: FamilyRelationship;
+        phone?: string | null;
+        email?: string | null;
+        dateOfBirth?: string | null;
+      },
+    ) =>
+      request<ResidentFamilyMemberDto[]>(
+        `/v1/admin/residents/${residentId}/family/${familyId}`,
+        { method: "PATCH", body: JSON.stringify(body) },
       ),
     removeFamilyMember: (residentId: string, familyId: string) =>
       request<ResidentFamilyMemberDto[]>(
@@ -528,6 +568,22 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
     // ---- Flat occupancy ----------------------------------------------------
     getFlatDetail: (flatId: string) =>
       request<FlatDetailDto>(`/v1/admin/flats/${flatId}`),
+    updateFlatRegistry: (
+      flatId: string,
+      body: {
+        floor?: number | null;
+        parkingSlot?: string | null;
+        parkingSlotId?: string | null;
+        pngGasConnection?: boolean;
+        adultCount?: number;
+        childCount?: number;
+        seniorCitizenCount?: number;
+      },
+    ) =>
+      request<FlatDetailDto>(`/v1/admin/flats/${flatId}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
     listFlatResidents: (flatId: string) =>
       request<FlatOccupantDto[]>(`/v1/admin/flats/${flatId}/residents`),
     listFlatHistory: (flatId: string) =>

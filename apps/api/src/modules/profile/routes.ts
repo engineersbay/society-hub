@@ -145,6 +145,7 @@ export async function getProfileDto(
     name: user?.name ?? null,
     phone: user?.phone ?? null,
     email: user?.email ?? null,
+    dateOfBirth: user?.dateOfBirth ?? null,
     emergencyContact: profile?.emergencyContact ?? null,
     emergencyContactName: profile?.emergencyContactName ?? null,
     emergencyContactRelation: profile?.emergencyContactRelation ?? null,

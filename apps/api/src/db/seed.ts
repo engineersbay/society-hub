@@ -54,13 +54,109 @@ const ACTIVE_FAMILY_MEMBERSHIP = {
   activeKey: "Y",
 } as const;
 
+/** Pilot building / wing / flat 101 — recreate after KH fresh wipe. */
+async function ensurePilotStructure() {
+  const [building] = await db
+    .select()
+    .from(buildings)
+    .where(eq(buildings.id, BUILDING_ID))
+    .limit(1);
+  if (!building) {
+    await db.insert(buildings).values({
+      id: BUILDING_ID,
+      tenantId: TENANT_ID,
+      name: "Tower A",
+    });
+  } else if (building.isDeleted) {
+    await db
+      .update(buildings)
+      .set({ isDeleted: false, name: "Tower A" })
+      .where(eq(buildings.id, BUILDING_ID));
+  }
+
+  const [wing] = await db
+    .select()
+    .from(wings)
+    .where(eq(wings.id, WING_ID))
+    .limit(1);
+  if (!wing) {
+    await db.insert(wings).values({
+      id: WING_ID,
+      tenantId: TENANT_ID,
+      buildingId: BUILDING_ID,
+      name: "A",
+    });
+  } else if (wing.isDeleted) {
+    await db
+      .update(wings)
+      .set({ isDeleted: false, buildingId: BUILDING_ID, name: "A" })
+      .where(eq(wings.id, WING_ID));
+  }
+
+  const [flat] = await db
+    .select()
+    .from(flats)
+    .where(eq(flats.id, FLAT_ID))
+    .limit(1);
+  if (!flat) {
+    const [taken] = await db
+      .select()
+      .from(flats)
+      .where(
+        and(
+          eq(flats.tenantId, TENANT_ID),
+          eq(flats.number, "101"),
+          eq(flats.isDeleted, false),
+        ),
+      )
+      .limit(1);
+    if (taken && taken.id !== FLAT_ID) {
+      await db
+        .update(flats)
+        .set({ isDeleted: true })
+        .where(eq(flats.id, taken.id));
+    }
+    await db.insert(flats).values({
+      id: FLAT_ID,
+      tenantId: TENANT_ID,
+      wingId: WING_ID,
+      number: "101",
+    });
+  } else if (flat.isDeleted) {
+    const [taken] = await db
+      .select()
+      .from(flats)
+      .where(
+        and(
+          eq(flats.tenantId, TENANT_ID),
+          eq(flats.number, "101"),
+          eq(flats.isDeleted, false),
+        ),
+      )
+      .limit(1);
+    if (taken && taken.id !== FLAT_ID) {
+      await db
+        .update(flats)
+        .set({ isDeleted: true })
+        .where(eq(flats.id, taken.id));
+    }
+    await db
+      .update(flats)
+      .set({ isDeleted: false, wingId: WING_ID, number: "101" })
+      .where(eq(flats.id, FLAT_ID));
+  }
+}
+
 async function ensureSociety() {
   const existing = await db
     .select()
     .from(societies)
     .where(eq(societies.id, TENANT_ID))
     .limit(1);
-  if (existing.length) return false;
+  if (existing.length) {
+    await ensurePilotStructure();
+    return false;
+  }
 
   await db.insert(societies).values({
     id: TENANT_ID,
@@ -71,25 +167,7 @@ async function ensureSociety() {
     timezone: "Asia/Kolkata",
   });
 
-  await db.insert(buildings).values({
-    id: BUILDING_ID,
-    tenantId: TENANT_ID,
-    name: "Tower A",
-  });
-
-  await db.insert(wings).values({
-    id: WING_ID,
-    tenantId: TENANT_ID,
-    buildingId: BUILDING_ID,
-    name: "A",
-  });
-
-  await db.insert(flats).values({
-    id: FLAT_ID,
-    tenantId: TENANT_ID,
-    wingId: WING_ID,
-    number: "101",
-  });
+  await ensurePilotStructure();
 
   await db.insert(users).values([
     {
