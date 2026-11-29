@@ -1151,12 +1151,25 @@ describe("society & resident management", () => {
         communicationPreferences: { whatsapp: true, email: false },
       }),
     });
-    expect(updated.body.name).toBe("Self Service Updated");
-    expect(updated.body.emergencyContactName).toBe("Aai");
+    // Prefs apply immediately; registry fields wait for staff approval.
+    expect(updated.body.name).not.toBe("Self Service Updated");
+    expect(updated.body.pendingChangeRequest?.status).toBe("pending");
     expect(updated.body.communicationPreferences.whatsapp).toBe(true);
     expect(updated.body.communicationPreferences.email).toBe(false);
-    // Untouched channels keep their previous value.
     expect(updated.body.communicationPreferences.inApp).toBe(true);
+
+    const approved = await api(
+      `/v1/admin/profile-change-requests/${updated.body.pendingChangeRequest!.id}/approve`,
+      {
+        method: "POST",
+        session: societyA.chair,
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approved.status).toBe(200);
+    const live = await api<ResidentProfileDto>("/v1/profile", { session });
+    expect(live.body.name).toBe("Self Service Updated");
+    expect(live.body.emergencyContactName).toBe("Aai");
 
     const form = new FormData();
     form.append("file", new File(["lease"], "lease.pdf", { type: "application/pdf" }));

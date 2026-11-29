@@ -50,6 +50,7 @@
 | `user_roles` | Role per user per tenant |
 | `residents` | **Society membership + flat occupancy period** — see §5. One active owner per flat (`is_owner`). |
 | `resident_profiles` | Per-society profile: emergency contact, vehicle note, channel preferences |
+| `profile_change_requests` | Resident-submitted registry edits awaiting staff approve/reject |
 | `resident_family_members` | Household members of a membership (may have no login) |
 | `verification_documents` | Metadata + blob path + review state for verification docs |
 | `invitations` | Pending/accepted/revoked/expired invitations, with flat and resident type |
@@ -245,7 +246,18 @@ Per-society profile for a user: structured emergency contact
 (`{"inApp":true,"push":true,"email":true,"whatsapp":false,"sms":false}`). The older free-text
 `emergency_contact` column is deprecated but retained.
 
-`resident_profiles.vehicle_number` remains a convenience copy of the first four-wheeler plate (else first two-wheeler) for older profile UI. Residents with a linked flat can update household PNG, family counts, and their `resident_vehicles` via `PATCH /v1/profile` (FR-ONB-10).
+`resident_profiles.vehicle_number` remains a convenience copy of the first four-wheeler plate (else first two-wheeler) for older profile UI. Residents with a linked flat **propose** household PNG, family counts, and `resident_vehicles` via `PATCH /v1/profile`; staff approve before those writes land (FR-RES-3b).
+
+### profile_change_requests
+
+Queued resident self-service registry edits awaiting staff review.
+
+- `kind`: `profile` | `household_add` | `household_update` | `household_remove`
+- `status`: `pending` | `approved` | `rejected`
+- `proposed_json` — validated patch / member payload (no document bodies)
+- `review_note`, `reviewed_by`, `reviewed_at`
+- Indexes: `(tenant_id, status)`, `(tenant_id, user_id, status)`
+- At most one **pending** `profile` request per `(tenant_id, user_id)` — a new PATCH replaces the pending proposal
 
 ### flats (onboard extras)
 

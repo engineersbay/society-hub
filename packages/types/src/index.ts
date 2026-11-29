@@ -511,6 +511,28 @@ export type OccupancyStatsDto = {
   movedOut: number;
 };
 
+export type ProfileChangeRequestKind =
+  | "profile"
+  | "household_add"
+  | "household_update"
+  | "household_remove";
+
+export type ProfileChangeRequestStatus = "pending" | "approved" | "rejected";
+
+export type ProfileChangeRequestDto = {
+  id: string;
+  kind: ProfileChangeRequestKind;
+  status: ProfileChangeRequestStatus;
+  proposed: Record<string, unknown>;
+  reviewNote: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+  /** Present on staff list rows. */
+  userId?: string;
+  requesterName?: string | null;
+  flatNumber?: string | null;
+};
+
 export type ResidentProfileDto = {
   userId: string;
   name: string | null;
@@ -553,6 +575,8 @@ export type ResidentProfileDto = {
     fourWheelerCount: number;
     isOwner: boolean;
   } | null;
+  /** Latest pending registry change for this user, if any. */
+  pendingChangeRequest: ProfileChangeRequestDto | null;
 };
 
 export type PaymentMethod = "razorpay" | "cash" | "cheque" | "neft" | "upi";

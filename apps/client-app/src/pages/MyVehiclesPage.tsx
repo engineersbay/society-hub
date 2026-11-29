@@ -89,8 +89,12 @@ export function MyVehiclesPage() {
           };
         })
         .filter((row) => row.registrationNumber || row.parkingSlot);
-      await client.updateProfile({ vehicles });
-      setMessage("Saved. Each number plate is now a society vehicle and is allowed to enter.");
+      const next = await client.updateProfile({ vehicles });
+      setMessage(
+        next.pendingChangeRequest
+          ? "Submitted for society office approval. Plates stay unchanged until approved."
+          : "Saved. Each number plate is now a society vehicle and is allowed to enter.",
+      );
     } catch (err) {
       setError(err instanceof ApiClientError ? err.body.message : "Could not save vehicles");
     } finally {

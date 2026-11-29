@@ -247,7 +247,8 @@ Staff attendance, CCTV requests, advanced vendor procurement, marketplace, AI as
 - FR-SOC-4: Assign/revoke Secretary, Treasurer, Committee, Society Admin roles.
 - FR-RES-1: Register owners against flats; searchable directory.
 - FR-RES-2: Onboard tenants to flats; move-in/move-out updates occupancy; owner remains on record.
-- FR-RES-3: Resident updates profile (phone, emergency contact, vehicle); visible to Secretary; audited. **MVP Account** also covers FR-ONB-10 household fields (PNG, family counts, vehicles) for a linked flat.
+- FR-RES-3: Resident updates profile (name, emergency contact, vehicle, household fields); visible to Secretary; audited. **MVP Account** also covers FR-ONB-10 household fields (PNG, family counts, vehicles) for a linked flat.
+- FR-RES-3b: **Resident-submitted** registry details (profile patch, household counts/PNG/parking/vehicles, household member add/edit/remove) create a **pending change request** and do **not** change live data until society staff **approve**. Reject stores a short note and leaves live data unchanged. **Admin/staff** onboard and directory edits apply immediately. Password, PIN, and communication preferences stay self-service without approval.
 - FR-RES-4: Upload/retrieve tenant verification documents via Azure Blob for authorized roles.
 
 ### 7.6 Phase 2 — complaints (advanced)
