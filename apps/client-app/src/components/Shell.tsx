@@ -19,6 +19,7 @@ const adminSections: NavSection[] = [
     title: "People",
     items: [
       { to: "/residents", label: "Residents", icon: "team" },
+      { to: "/detail-changes", label: "Detail changes", icon: "team" },
       { to: "/team", label: "Team", icon: "team" },
     ],
   },

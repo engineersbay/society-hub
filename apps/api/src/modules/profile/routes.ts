@@ -30,6 +30,37 @@ import {
 import { upsertProfile } from "./upsert-profile";
 import { applyResidentProfilePatch, vehicleCountsForFlat } from "./apply-patch";
 import { listResidentVehicles } from "../admin/onboard-resident";
+import {
+  findPendingChangeRequest,
+  hasRegistryFields,
+  splitProfilePatch,
+  submitProfileChangeRequest,
+} from "./change-requests";
+
+/** Resident self-service: prefs apply now; registry fields queue for staff approval. */
+export async function handleResidentProfilePatch(
+  tenantId: string,
+  userId: string,
+  parsed: ReturnType<typeof updateResidentProfileSchema.parse>,
+) {
+  const { immediate, registry } = splitProfilePatch(parsed);
+
+  if (immediate.communicationPreferences !== undefined) {
+    await upsertProfile(tenantId, userId, {
+      communicationPreferences: immediate.communicationPreferences,
+    });
+  }
+
+  if (hasRegistryFields(registry)) {
+    await submitProfileChangeRequest({
+      tenantId,
+      userId,
+      registry,
+    });
+  }
+
+  return getProfileDto(tenantId, userId);
+}
 
 /** Shared with auth/routes.ts so `PATCH /v1/auth/profile` (used by the SDK) stays in sync. */
 export { upsertProfile, applyResidentProfilePatch };
@@ -107,6 +138,8 @@ export async function getProfileDto(
     ? await vehicleCountsForFlat(tenantId, flatRow.id)
     : { twoWheelerCount: 0, fourWheelerCount: 0 };
 
+  const pendingChangeRequest = await findPendingChangeRequest(tenantId, userId);
+
   return {
     userId,
     name: user?.name ?? null,
@@ -156,6 +189,7 @@ export async function getProfileDto(
           isOwner: membership?.residentType === "owner",
         }
       : null,
+    pendingChangeRequest,
   };
 }
 
@@ -168,22 +202,7 @@ export const profileRoutes = new Elysia({ prefix: "/v1/profile" })
   .patch("/", async ({ auth, body }) => {
     const claims = requireAuth(auth);
     const parsed = updateResidentProfileSchema.parse(body);
-    if (parsed.name !== undefined) {
-      await db
-        .update(users)
-        .set({ name: parsed.name, updatedBy: claims.sub })
-        .where(eq(users.id, claims.sub));
-    }
-    await applyResidentProfilePatch(claims.tenantId, claims.sub, parsed);
-    if (
-      parsed.emergencyContactName !== undefined ||
-      parsed.emergencyContactRelation !== undefined ||
-      parsed.emergencyContactPhone !== undefined ||
-      parsed.communicationPreferences !== undefined
-    ) {
-      await upsertProfile(claims.tenantId, claims.sub, parsed);
-    }
-    return getProfileDto(claims.tenantId, claims.sub);
+    return handleResidentProfilePatch(claims.tenantId, claims.sub, parsed);
   })
   /** Residents upload their own verification documents; admins review them. */
   .post("/documents", async ({ auth, request }) => {

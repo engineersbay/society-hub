@@ -525,7 +525,30 @@ describe("api integration", () => {
       }),
     });
     expect(householdPatch.ok).toBe(true);
-    const household = (await householdPatch.json()) as {
+    const householdQueued = (await householdPatch.json()) as {
+      pendingChangeRequest: { id: string } | null;
+      flat: { pngGasConnection: boolean } | null;
+    };
+    expect(householdQueued.pendingChangeRequest?.id).toBeTruthy();
+    // Live data unchanged until staff approve.
+    expect(householdQueued.flat?.pngGasConnection).toBe(true);
+    const approveHousehold = await fetch(
+      `${base}/v1/admin/profile-change-requests/${householdQueued.pendingChangeRequest!.id}/approve`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${admin.tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approveHousehold.ok).toBe(true);
+    const household = (await (
+      await fetch(`${base}/v1/profile`, {
+        headers: { Authorization: `Bearer ${vehicleUser.tokens.accessToken}` },
+      })
+    ).json()) as {
       vehicles: { kind: string }[];
       flat: {
         pngGasConnection: boolean;
@@ -553,9 +576,28 @@ describe("api integration", () => {
       body: JSON.stringify({ adultCount: 4 }),
     });
     expect(authAlias.ok).toBe(true);
-    const aliased = (await authAlias.json()) as {
+    const aliasedQueued = (await authAlias.json()) as {
+      pendingChangeRequest: { id: string } | null;
       flat: { adultCount: number } | null;
     };
+    expect(aliasedQueued.flat?.adultCount).toBe(3);
+    const approveAlias = await fetch(
+      `${base}/v1/admin/profile-change-requests/${aliasedQueued.pendingChangeRequest!.id}/approve`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${admin.tokens.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approveAlias.ok).toBe(true);
+    const aliased = (await (
+      await fetch(`${base}/v1/profile`, {
+        headers: { Authorization: `Bearer ${vehicleUser.tokens.accessToken}` },
+      })
+    ).json()) as { flat: { adultCount: number } | null };
     expect(aliased.flat?.adultCount).toBe(4);
 
     const overQuota = await fetch(`${base}/v1/profile`, {
@@ -572,6 +614,7 @@ describe("api integration", () => {
         ],
       }),
     });
+    // Extra vehicles are allowed (quota labels are informational) — still queued.
     expect(overQuota.status).toBe(200);
   });
 
@@ -843,7 +886,20 @@ describe("api integration", () => {
       body: JSON.stringify({ name: "Son", phone: familyPhone }),
     });
     expect(added.ok).toBe(true);
-    const addedBody = (await added.json()) as { user: { id: string } };
+    const addedQueued = (await added.json()) as {
+      pendingChangeRequest: { id: string };
+    };
+    const approveAdd = await fetch(
+      `${base}/v1/admin/profile-change-requests/${addedQueued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...staffAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approveAdd.ok).toBe(true);
+    const familyLoginPreview = await otpLogin(familyPhone);
+    const addedBody = { user: { id: familyLoginPreview.user.id } };
 
     const patched = await fetch(
       `${base}/v1/household/members/${addedBody.user.id}`,
@@ -854,6 +910,18 @@ describe("api integration", () => {
       },
     );
     expect(patched.ok).toBe(true);
+    const patchedQueued = (await patched.json()) as {
+      pendingChangeRequest: { id: string };
+    };
+    const approvePatch = await fetch(
+      `${base}/v1/admin/profile-change-requests/${patchedQueued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...staffAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approvePatch.ok).toBe(true);
 
     const missingMember = await fetch(
       `${base}/v1/household/members/${crypto.randomUUID()}`,
@@ -872,6 +940,18 @@ describe("api integration", () => {
       body: JSON.stringify({ name: "Sibling", phone: otherPhone }),
     });
     expect(other.ok).toBe(true);
+    const otherQueued = (await other.json()) as {
+      pendingChangeRequest: { id: string };
+    };
+    const approveOther = await fetch(
+      `${base}/v1/admin/profile-change-requests/${otherQueued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...staffAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approveOther.ok).toBe(true);
     const phoneClash = await fetch(
       `${base}/v1/household/members/${addedBody.user.id}`,
       {
@@ -880,7 +960,19 @@ describe("api integration", () => {
         body: JSON.stringify({ name: "Daughter", phone: otherPhone }),
       },
     );
-    expect(phoneClash.status).toBe(409);
+    expect(phoneClash.ok).toBe(true);
+    const clashQueued = (await phoneClash.json()) as {
+      pendingChangeRequest: { id: string };
+    };
+    const clashApprove = await fetch(
+      `${base}/v1/admin/profile-change-requests/${clashQueued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...staffAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(clashApprove.status).toBe(409);
 
     const editOwner = await fetch(
       `${base}/v1/household/members/${owner.user.id}`,
@@ -972,6 +1064,18 @@ describe("api integration", () => {
       { method: "DELETE", headers: ownerAuth },
     );
     expect(removed.ok).toBe(true);
+    const removeQueued = (await removed.json()) as {
+      pendingChangeRequest: { id: string };
+    };
+    const approveRemove = await fetch(
+      `${base}/v1/admin/profile-change-requests/${removeQueued.pendingChangeRequest.id}/approve`,
+      {
+        method: "POST",
+        headers: { ...staffAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    expect(approveRemove.ok).toBe(true);
   });
 
   test("staff with a linked flat can list household members", async () => {
