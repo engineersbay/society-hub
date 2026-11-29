@@ -517,11 +517,27 @@ describe("society & resident management", () => {
   });
 
   test("promoting a tenant to owner flips flat occupancy to owner_occupied", async () => {
-    const flatRes = await api<{ id: string }>("/v1/admin/flats", {
-      method: "POST",
-      session: societyA.chair,
-      body: JSON.stringify({ number: `T${RUN}${seq++}`, floor: 2 }),
-    });
+    // Flats are Manage-only inventory — Client App Admin cannot POST /v1/admin/flats.
+    const towers = await api<Array<{ id: string }>>(
+      `/v1/manage/societies/${societyA.tenantId}/buildings`,
+      { session: platform },
+    );
+    expect(towers.status).toBe(200);
+    expect(towers.body[0]?.id).toBeTruthy();
+    const flatRes = await api<{ id: string }>(
+      `/v1/manage/societies/${societyA.tenantId}/flats`,
+      {
+        method: "POST",
+        session: platform,
+        body: JSON.stringify({
+          buildingId: towers.body[0]!.id,
+          wing: "A",
+          floor: 2,
+          flatNumber: `T${RUN}${seq++}`,
+        }),
+      },
+    );
+    expect(flatRes.status).toBe(200);
     const flatId = flatRes.body.id;
 
     const tenant = await api<{ resident: { id: string } }>("/v1/admin/residents", {
@@ -535,6 +551,7 @@ describe("society & resident management", () => {
         residentType: "tenant",
       }),
     });
+    expect(tenant.status).toBe(200);
     const tenantId = tenant.body.resident.id;
 
     const before = await api<FlatDetailDto>(`/v1/admin/flats/${flatId}`, {
