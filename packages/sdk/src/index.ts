@@ -294,7 +294,7 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       request<SocietyResidentDto[]>("/v1/household/members"),
     addHouseholdMember: (body: {
       name: string;
-      phone: string;
+      phone?: string | null;
       email?: string | null;
     }) =>
       request<{ user: UserDto }>("/v1/household/members", {
@@ -303,7 +303,7 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       }),
     updateHouseholdMember: (
       userId: string,
-      body: { name: string; phone: string; email?: string | null },
+      body: { name: string; phone?: string | null; email?: string | null },
     ) =>
       request<{ user: UserDto }>(`/v1/household/members/${userId}`, {
         method: "PATCH",

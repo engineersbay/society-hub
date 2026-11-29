@@ -162,13 +162,20 @@ export async function previewResidentImport(
         ? (membershipFlats.get(userId)?.has(resolved.flat.id) ?? false)
         : false;
 
+    // Bulk import is an upsert by phone/email: existing people always show as
+    // update in preview (name, vehicles, parking, flat fields can change).
+    // Apply still reports unchanged when nothing actually differed.
+    if (userId && occupiesSameFlat) {
+      warnings.push("Already on this flat — import will update matching fields");
+    } else if (userId && resolved.flat) {
+      warnings.push("Person exists — import will link or refresh this flat");
+    }
+
     const action: ResidentImportPreviewRowDto["action"] = errors.length
       ? "skip"
       : !userId
         ? "create"
-        : occupiesSameFlat
-          ? "unchanged"
-          : "update";
+        : "update";
 
     return {
       row: rowNum,

@@ -141,21 +141,45 @@ async function ensureSociety() {
   return true;
 }
 
-/** Idempotent: ensure the seeded chairperson has a flat link for Resident mode. */
-async function ensureChairpersonResident() {
+/** Idempotent: restore soft-deleted pilot role + membership for local OTP logins. */
+async function ensurePilotRole(
+  userId: string,
+  role: "chairperson" | "resident",
+) {
   const [existing] = await db
     .select()
-    .from(residents)
+    .from(userRoles)
     .where(
       and(
-        eq(residents.tenantId, TENANT_ID),
-        eq(residents.userId, ADMIN_USER_ID),
-        eq(residents.isDeleted, false),
+        eq(userRoles.tenantId, TENANT_ID),
+        eq(userRoles.userId, userId),
+        eq(userRoles.role, role),
       ),
     )
     .limit(1);
-  if (existing) return;
+  if (existing) {
+    if (existing.isDeleted) {
+      await db
+        .update(userRoles)
+        .set({ isDeleted: false })
+        .where(eq(userRoles.id, existing.id));
+    }
+    return;
+  }
+  await db.insert(userRoles).values({
+    id: id(),
+    tenantId: TENANT_ID,
+    userId,
+    role,
+  });
+}
 
+async function ensurePilotMembership(
+  userId: string,
+  membership:
+    | typeof ACTIVE_OWNER_MEMBERSHIP
+    | typeof ACTIVE_FAMILY_MEMBERSHIP,
+) {
   const [flat] = await db
     .select()
     .from(flats)
@@ -163,14 +187,114 @@ async function ensureChairpersonResident() {
     .limit(1);
   if (!flat) return;
 
+  const [existing] = await db
+    .select()
+    .from(residents)
+    .where(
+      and(
+        eq(residents.tenantId, TENANT_ID),
+        eq(residents.userId, userId),
+        eq(residents.flatId, FLAT_ID),
+      ),
+    )
+    .limit(1);
+  if (existing) {
+    if (existing.isDeleted || !existing.activeKey) {
+      await db
+        .update(residents)
+        .set({
+          ...membership,
+          moveOutDate: null,
+          moveOutReason: null,
+          isDeleted: false,
+        })
+        .where(eq(residents.id, existing.id));
+    }
+    return;
+  }
   await db.insert(residents).values({
     id: id(),
     tenantId: TENANT_ID,
-    userId: ADMIN_USER_ID,
+    userId,
     flatId: FLAT_ID,
-    ...ACTIVE_FAMILY_MEMBERSHIP,
+    ...membership,
   });
-  console.log("Linked chairperson (9999999999) to flat 101 for Resident mode");
+}
+
+/**
+ * Local OTP pilots (888… / 999…) can be soft-deleted by KH cleanup.
+ * Re-apply them whenever seed runs so DEV_AUTH logins keep working.
+ */
+async function ensurePilotLogins() {
+  const [society] = await db
+    .select()
+    .from(societies)
+    .where(eq(societies.id, TENANT_ID))
+    .limit(1);
+  if (!society) return;
+
+  await db
+    .update(users)
+    .set({
+      name: "Society Admin",
+      email: "admin@keshav.local",
+      isDeleted: false,
+    })
+    .where(eq(users.id, ADMIN_USER_ID));
+
+  const [residentUser] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, RESIDENT_USER_ID))
+    .limit(1);
+  if (residentUser) {
+    await db
+      .update(users)
+      .set({
+        phone: "8888888888",
+        name: "Demo Resident",
+        email: "resident@keshav.local",
+        isDeleted: false,
+      })
+      .where(eq(users.id, RESIDENT_USER_ID));
+  } else {
+    await db.insert(users).values({
+      id: RESIDENT_USER_ID,
+      phone: "8888888888",
+      name: "Demo Resident",
+      email: "resident@keshav.local",
+    });
+  }
+
+  const [adminUser] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, ADMIN_USER_ID))
+    .limit(1);
+  if (!adminUser) {
+    await db.insert(users).values({
+      id: ADMIN_USER_ID,
+      phone: "9999999999",
+      name: "Society Admin",
+      email: "admin@keshav.local",
+    });
+  } else {
+    await db
+      .update(users)
+      .set({ phone: "9999999999", isDeleted: false })
+      .where(eq(users.id, ADMIN_USER_ID));
+  }
+
+  await ensurePilotRole(ADMIN_USER_ID, "chairperson");
+  await ensurePilotRole(RESIDENT_USER_ID, "resident");
+  await ensurePilotMembership(RESIDENT_USER_ID, ACTIVE_OWNER_MEMBERSHIP);
+  await ensurePilotMembership(ADMIN_USER_ID, ACTIVE_FAMILY_MEMBERSHIP);
+  console.log("Pilot OTP logins ready: 9999999999 (admin), 8888888888 (resident)");
+}
+
+/** Idempotent: ensure the seeded chairperson has a flat link for Resident mode. */
+async function ensureChairpersonResident() {
+  await ensurePilotMembership(ADMIN_USER_ID, ACTIVE_FAMILY_MEMBERSHIP);
 }
 
 async function ensureSuperadmin() {
@@ -234,16 +358,17 @@ async function main() {
   const created = await ensureSociety();
   await ensureSuperadmin();
   await ensurePlatformAdmins();
+  await ensurePilotLogins();
   await ensureChairpersonResident();
 
   if (created) {
     console.log("Seeded Keshav Heights");
-    console.log("Admin phone: 9999999999 (chairperson + resident of flat 101)");
-    console.log("Resident phone: 8888888888");
-    console.log("Dev OTP code: 123456 (when DEV_AUTH=true)");
   } else {
     console.log("Keshav Heights already present");
   }
+  console.log("Admin phone: 9999999999 (chairperson + resident of flat 101)");
+  console.log("Resident phone: 8888888888");
+  console.log("Dev OTP code: 123456 (when DEV_AUTH=true)");
   console.log(`Superadmin email: ${SUPERADMIN_EMAIL}`);
   console.log("Superadmin password: (from SUPERADMIN_PASSWORD or default seed)");
 }

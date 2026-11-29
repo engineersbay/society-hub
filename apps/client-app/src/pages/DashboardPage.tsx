@@ -153,9 +153,20 @@ export function DashboardPage() {
               : "Bills, complaints, and society updates for your flat."}
           </p>
         </div>
-        <Link to="/complaints/new" className="btn btn-primary shrink-0 px-5 py-2.5 text-sm">
-          Raise a complaint
-        </Link>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {!staffView ? (
+            <Link
+              to="/account"
+              className="btn btn-ghost px-5 py-2.5 text-sm"
+              data-testid="dashboard-update-profile"
+            >
+              Update my details
+            </Link>
+          ) : null}
+          <Link to="/complaints/new" className="btn btn-primary px-5 py-2.5 text-sm">
+            Raise a complaint
+          </Link>
+        </div>
       </div>
 
       {staffView && pilot && !pilot.ready && (
@@ -349,6 +360,12 @@ export function DashboardPage() {
               </>
             ) : (
               <>
+                <QuickAction
+                  to="/account"
+                  title="My profile"
+                  subtitle="Update flat, household, and contact details"
+                  icon="account"
+                />
                 <QuickAction
                   to="/bills"
                   title="Pay dues"
