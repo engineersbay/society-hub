@@ -47,7 +47,7 @@ export function listHouseholdMembers(
 export async function addHouseholdMember(opts: {
   claims: AccessClaims;
   name: string;
-  phone: string;
+  phone?: string | null;
   email?: string | null;
 }): Promise<{ user: UserDto }> {
   const flatId = await requireFlatOwner(opts.claims);
@@ -55,7 +55,7 @@ export async function addHouseholdMember(opts: {
     tenantId: opts.claims.tenantId,
     actorUserId: opts.claims.sub,
     name: opts.name,
-    phone: opts.phone,
+    phone: opts.phone ?? null,
     email: opts.email,
     flatId,
     isOwner: false,
@@ -67,7 +67,7 @@ export async function updateHouseholdMember(opts: {
   claims: AccessClaims;
   userId: string;
   name: string;
-  phone: string;
+  phone?: string | null;
   email?: string | null;
 }): Promise<{ user: UserDto }> {
   const flatId = await requireFlatOwner(opts.claims);
@@ -82,7 +82,7 @@ export async function updateHouseholdMember(opts: {
     tenantId: opts.claims.tenantId,
     actorUserId: opts.claims.sub,
     name: opts.name,
-    phone: opts.phone,
+    phone: opts.phone ?? null,
     email: opts.email,
     flatId,
     isOwner: false,

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 export type FamilyMemberDraft = {
   userId?: string;
   name: string;
+  /** Empty for minors / dependents without a mobile. */
   phone: string;
   email: string;
 };
@@ -62,7 +63,7 @@ export function FamilyMembersEditor({
   }
 
   async function submitDialog() {
-    if (!onSave || !name.trim() || !phone.trim()) return;
+    if (!onSave || !name.trim()) return;
     try {
       await onSave({
         userId: editing?.userId,
@@ -223,7 +224,7 @@ export function FamilyMembersEditor({
                     className="input"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    required
+                    placeholder="Optional — leave blank for minors"
                   />
                 </ShField>
                 <ShField label="Email" htmlFor={`${testId}-email`} className="sh-span-2">
@@ -234,8 +235,13 @@ export function FamilyMembersEditor({
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Optional"
                   />
                 </ShField>
+                <p className="sh-span-2 text-xs text-black/50">
+                  Phone is only needed if this person will log in. Minors can be
+                  saved with name only.
+                </p>
               </ShFormGrid>
               {error ? (
                 <p className="text-sm text-[var(--danger)]" data-testid={`${testId}-dialog-error`}>

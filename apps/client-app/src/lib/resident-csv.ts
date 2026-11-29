@@ -1,27 +1,47 @@
-import type { ResidentVehicleKind } from "@society-hub/types";
+import type { ResidentType, ResidentVehicleKind } from "@society-hub/types";
 import { vehiclesFromKindCount } from "@society-hub/types";
 
+/** Normalize CSV header keys: lowercase, strip spaces and punctuation. */
+export function normalizeCsvHeader(header: string): string {
+  return header
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
 /** Parse a simple CSV (header row required). Supports quoted fields. */
-
 export function parseCsv(text: string): Record<string, string>[] {
-  const lines = text
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length < 2) return [];
-
-  const headers = splitCsvLine(lines[0]!).map((h) =>
-    h.trim().toLowerCase().replace(/\s+/g, ""),
-  );
-  return lines.slice(1).map((line) => {
-    const cells = splitCsvLine(line);
+  const { headers, rows } = parseCsvTable(text);
+  if (!headers.length || !rows.length) return [];
+  return rows.map((cells) => {
     const row: Record<string, string> = {};
     headers.forEach((h, i) => {
       row[h] = (cells[i] ?? "").trim();
     });
     return row;
   });
+}
+
+type CsvTable = {
+  headers: string[];
+  /** Raw header labels before normalize (positional; duplicates preserved). */
+  rawHeaders: string[];
+  rows: string[][];
+};
+
+function parseCsvTable(text: string): CsvTable {
+  const lines = text
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return { headers: [], rawHeaders: [], rows: [] };
+
+  const rawHeaders = splitCsvLine(lines[0]!);
+  const headers = rawHeaders.map(normalizeCsvHeader);
+  const rows = lines.slice(1).map(splitCsvLine);
+  return { headers, rawHeaders, rows };
 }
 
 function splitCsvLine(line: string): string[] {
@@ -119,6 +139,7 @@ export type ResidentCsvRow = {
   floor?: number | null;
   parkingSlot?: string | null;
   isOwner?: boolean;
+  residentType?: ResidentType;
   emergencyContact?: string | null;
   vehicleNumber?: string | null;
   vehicles?: Array<{
@@ -138,6 +159,282 @@ export type ResidentCsvParseResult = {
   errors: Array<{ row: number; message: string }>;
 };
 
+const KH_DEFAULT_WING = "C";
+
+const KH_FORM_FINGERPRINT = [
+  "ownername",
+  "ownerscontactnumber1",
+  "flatno",
+] as const;
+
+/** True when headers look like the Keshav Heights Google Form export. */
+export function isKhGoogleFormCsv(headers: string[]): boolean {
+  const set = new Set(headers.map(normalizeCsvHeader));
+  return KH_FORM_FINGERPRINT.every((h) => set.has(h));
+}
+
+/**
+ * Auto-detect native SocietyHub CSV vs Keshav Heights Google Form export.
+ */
+export function mapAnyResidentCsv(text: string): ResidentCsvParseResult {
+  const table = parseCsvTable(text);
+  if (isKhGoogleFormCsv(table.headers)) {
+    return mapKhGoogleFormTable(table);
+  }
+  return mapResidentCsvRows(parseCsv(text));
+}
+
+/** Map Keshav Heights Google Form CSV text into import rows. */
+export function mapKhGoogleFormCsv(text: string): ResidentCsvParseResult {
+  return mapKhGoogleFormTable(parseCsvTable(text));
+}
+
+type FormColIndex = {
+  email: number;
+  flatNo: number;
+  ownerName: number;
+  ownerPhone1: number;
+  ownerPhone2: number;
+  tenantName: number;
+  tenantPhone: number;
+  fourCount: number;
+  fourPlate: number[];
+  fourAllotted: number[];
+  fourParking: number[];
+  twoCount: number;
+  twoPlate: number[];
+};
+
+function buildKhFormColIndex(headers: string[]): FormColIndex {
+  const idx: FormColIndex = {
+    email: -1,
+    flatNo: -1,
+    ownerName: -1,
+    ownerPhone1: -1,
+    ownerPhone2: -1,
+    tenantName: -1,
+    tenantPhone: -1,
+    fourCount: -1,
+    fourPlate: [],
+    fourAllotted: [],
+    fourParking: [],
+    twoCount: -1,
+    twoPlate: [],
+  };
+
+  headers.forEach((h, i) => {
+    const key = normalizeCsvHeader(h);
+    if (key === "email") idx.email = i;
+    else if (key === "flatno") idx.flatNo = i;
+    else if (key === "ownername") idx.ownerName = i;
+    else if (key === "ownerscontactnumber1") idx.ownerPhone1 = i;
+    else if (key.startsWith("ownerscontactnumber2")) idx.ownerPhone2 = i;
+    else if (
+      key.includes("residenttenantname") ||
+      key === "ifflatisgivenonrentresidenttenantname"
+    ) {
+      idx.tenantName = i;
+    } else if (
+      key === "residentstenantcontactnumber" ||
+      key === "residenttenantcontactnumber"
+    ) {
+      idx.tenantPhone = i;
+    } else if (key === "noof4wheelers" || key === "nooffourwheelers") {
+      idx.fourCount = i;
+    } else if (/^4wheelerregistrationnumber\d*$/.test(key)) {
+      idx.fourPlate.push(i);
+    } else if (key === "is4wheelerparkingallottedbybuilder") {
+      idx.fourAllotted.push(i);
+    } else if (/^parkingnumberallottedto4wheeler\d*$/.test(key)) {
+      idx.fourParking.push(i);
+    } else if (key === "noof2wheelers" || key === "nooftwowheelers") {
+      idx.twoCount = i;
+    } else if (/^2wheelerregistrationnumber\d*$/.test(key)) {
+      idx.twoPlate.push(i);
+    }
+  });
+
+  return idx;
+}
+
+function cell(cells: string[], i: number): string {
+  if (i < 0) return "";
+  return (cells[i] ?? "").trim();
+}
+
+function normalizePhoneDigits(raw: string): string {
+  return raw.replace(/\D/g, "").slice(-12);
+}
+
+/** Parse Flat No. — bare `1204` defaults wing C; `C-1204` / `C1204` split. */
+export function parseKhFlatNo(raw: string): {
+  wingName: string;
+  flatNumber: string;
+} | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const dashed = trimmed.match(/^([A-Za-z]+)\s*[-/]\s*(.+)$/);
+  if (dashed) {
+    return {
+      wingName: dashed[1]!.toUpperCase(),
+      flatNumber: dashed[2]!.trim(),
+    };
+  }
+
+  const glued = trimmed.match(/^([A-Za-z]+)(\d[\w-]*)$/);
+  if (glued) {
+    return {
+      wingName: glued[1]!.toUpperCase(),
+      flatNumber: glued[2]!.trim(),
+    };
+  }
+
+  return { wingName: KH_DEFAULT_WING, flatNumber: trimmed };
+}
+
+function mapKhGoogleFormTable(table: CsvTable): ResidentCsvParseResult {
+  const rows: ResidentCsvRow[] = [];
+  const errors: Array<{ row: number; message: string }> = [];
+  if (!table.headers.length) {
+    return { rows, errors: [{ row: 1, message: "CSV is empty" }] };
+  }
+
+  const col = buildKhFormColIndex(table.rawHeaders);
+
+  table.rows.forEach((cells, idx) => {
+    const rowNum = idx + 2;
+    const ownerName = cell(cells, col.ownerName);
+    const ownerPhone = normalizePhoneDigits(cell(cells, col.ownerPhone1));
+    const flatRaw = cell(cells, col.flatNo);
+    const flat = parseKhFlatNo(flatRaw);
+
+    if (!ownerName) {
+      errors.push({ row: rowNum, message: "Missing owner name" });
+      return;
+    }
+    if (ownerPhone.length < 10) {
+      errors.push({ row: rowNum, message: "Owner phone must be at least 10 digits" });
+      return;
+    }
+    if (!flat) {
+      errors.push({ row: rowNum, message: "Missing flat number" });
+      return;
+    }
+
+    const emailRaw = cell(cells, col.email);
+    if (emailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
+      errors.push({ row: rowNum, message: "Invalid email" });
+      return;
+    }
+
+    const emergency = normalizePhoneDigits(cell(cells, col.ownerPhone2));
+    const vehicles = collectKhVehicles(cells, col);
+    const parkingSlot =
+      vehicles.find((v) => v.kind === "four_wheeler" && v.parkingSlot)?.parkingSlot ??
+      null;
+
+    const ownerRow: ResidentCsvRow = {
+      name: ownerName,
+      phone: ownerPhone,
+      email: emailRaw || null,
+      flatNumber: flat.flatNumber,
+      wingName: flat.wingName,
+      parkingSlot,
+      isOwner: true,
+      residentType: "owner",
+    };
+    if (emergency.length >= 10) {
+      ownerRow.emergencyContact = emergency;
+    }
+    if (vehicles.length) {
+      ownerRow.vehicles = vehicles;
+    }
+    rows.push(ownerRow);
+
+    const tenantName = cell(cells, col.tenantName);
+    const tenantPhone = normalizePhoneDigits(cell(cells, col.tenantPhone));
+    if (tenantName && tenantPhone.length >= 10) {
+      rows.push({
+        name: tenantName,
+        phone: tenantPhone,
+        flatNumber: flat.flatNumber,
+        wingName: flat.wingName,
+        isOwner: false,
+        residentType: "tenant",
+      });
+    } else if (tenantName || tenantPhone) {
+      errors.push({
+        row: rowNum,
+        message: "Tenant needs both name and a 10-digit phone (skipped tenant)",
+      });
+    }
+  });
+
+  return { rows, errors };
+}
+
+function collectKhVehicles(
+  cells: string[],
+  col: FormColIndex,
+): NonNullable<ResidentCsvRow["vehicles"]> {
+  const out: NonNullable<ResidentCsvRow["vehicles"]> = [];
+
+  const plateCount = Math.max(
+    col.fourPlate.length,
+    col.fourAllotted.length,
+    col.fourParking.length,
+  );
+  for (let i = 0; i < plateCount; i++) {
+    const plateRaw = cell(cells, col.fourPlate[i] ?? -1);
+    const plate = plateRaw.replace(/\s+/g, "").toUpperCase();
+    const allotted = parseBool(cell(cells, col.fourAllotted[i] ?? -1)) === true;
+    const slot = cell(cells, col.fourParking[i] ?? -1) || null;
+    if (plate.length >= 4) {
+      out.push({
+        kind: "four_wheeler",
+        registrationNumber: plate,
+        parkingPurchased: allotted,
+        ...(slot ? { parkingSlot: slot } : {}),
+      });
+    } else if (slot || allotted) {
+      out.push({
+        kind: "four_wheeler",
+        registrationNumber: null,
+        parkingPurchased: allotted,
+        ...(slot ? { parkingSlot: slot } : {}),
+      });
+    }
+  }
+
+  for (const i of col.twoPlate) {
+    const plate = cell(cells, i).replace(/\s+/g, "").toUpperCase();
+    if (plate.length < 4) continue;
+    out.push({
+      kind: "two_wheeler",
+      registrationNumber: plate,
+      parkingPurchased: false,
+    });
+  }
+
+  const hasFourPlate = out.some((v) => v.kind === "four_wheeler");
+  const hasTwoPlate = out.some((v) => v.kind === "two_wheeler");
+  if (!hasFourPlate) {
+    const fourCount = parseCount(cell(cells, col.fourCount));
+    if (fourCount != null && fourCount > 0) {
+      out.push(...vehiclesFromKindCount("four_wheeler", fourCount));
+    }
+  }
+  if (!hasTwoPlate) {
+    const twoCount = parseCount(cell(cells, col.twoCount));
+    if (twoCount != null && twoCount > 0) {
+      out.push(...vehiclesFromKindCount("two_wheeler", twoCount));
+    }
+  }
+
+  return out;
+}
+
 /** Map raw CSV rows into API import shape with client-side validation. */
 export function mapResidentCsvRows(
   raw: Record<string, string>[],
@@ -149,7 +446,7 @@ export function mapResidentCsvRows(
     const rowNum = idx + 2; // header is line 1
     const mapped: Record<string, string> = {};
     for (const [key, value] of Object.entries(rawRow)) {
-      const canon = HEADER_ALIASES[key.replace(/\s+/g, "").toLowerCase()];
+      const canon = HEADER_ALIASES[normalizeCsvHeader(key)];
       if (canon) mapped[canon] = value;
     }
 

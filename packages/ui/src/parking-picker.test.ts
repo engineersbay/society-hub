@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   assignableParkingSlots,
+  compareParkingSlots,
   parkingKindOf,
   parkingNumberHint,
   parkingSlotLabel,
@@ -52,6 +53,52 @@ describe("parking-picker", () => {
     expect(
       assignableParkingSlots(rows, "open", "flat-1", "").map((p) => p.id),
     ).toEqual(["open-1"]);
+  });
+
+  test("orders parking lots by wing then numeric slot", () => {
+    const rows = [
+      {
+        id: "d-206",
+        kind: "puzzle" as const,
+        wing: "D",
+        slotNumber: "206",
+        flatId: null,
+        flatNumber: null,
+      },
+      {
+        id: "a-1001",
+        kind: "puzzle" as const,
+        wing: "A",
+        slotNumber: "1001",
+        flatId: null,
+        flatNumber: null,
+      },
+      {
+        id: "a-203",
+        kind: "puzzle" as const,
+        wing: "A",
+        slotNumber: "203",
+        flatId: null,
+        flatNumber: null,
+      },
+      {
+        id: "b-202",
+        kind: "puzzle" as const,
+        wing: "B",
+        slotNumber: "202",
+        flatId: null,
+        flatNumber: null,
+      },
+    ];
+    expect([...rows].sort(compareParkingSlots).map((p) => p.id)).toEqual([
+      "a-203",
+      "a-1001",
+      "b-202",
+      "d-206",
+    ]);
+    expect(
+      assignableParkingSlots(rows, "puzzle", "flat-1", "").map((p) => p.id),
+    ).toEqual(["a-203", "a-1001", "b-202", "d-206"]);
   });
 
   test("prefers the kind that actually has a free lot", () => {

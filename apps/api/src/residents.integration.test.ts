@@ -516,6 +516,49 @@ describe("society & resident management", () => {
     expect(updated.body.moveInDate).toContain("2024-04-01");
   });
 
+  test("promoting a tenant to owner flips flat occupancy to owner_occupied", async () => {
+    const flatRes = await api<{ id: string }>("/v1/admin/flats", {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({ number: `T${RUN}${seq++}`, floor: 2 }),
+    });
+    const flatId = flatRes.body.id;
+
+    const tenant = await api<{ resident: { id: string } }>("/v1/admin/residents", {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({
+        name: "Wrongly Marked Tenant",
+        phone: uniquePhone(),
+        email: uniqueEmail("wrongtenant"),
+        flatId,
+        residentType: "tenant",
+      }),
+    });
+    const tenantId = tenant.body.resident.id;
+
+    const before = await api<FlatDetailDto>(`/v1/admin/flats/${flatId}`, {
+      session: societyA.chair,
+    });
+    expect(before.body.occupancyStatus).toBe("tenant_occupied");
+
+    const promoted = await api<ResidentDetailDto>(`/v1/admin/residents/${tenantId}`, {
+      method: "PATCH",
+      session: societyA.chair,
+      body: JSON.stringify({ residentType: "owner", isPrimary: true }),
+    });
+    expect(promoted.status).toBe(200);
+    expect(promoted.body.residentType).toBe("owner");
+    expect(promoted.body.isPrimary).toBe(true);
+
+    const after = await api<FlatDetailDto>(`/v1/admin/flats/${flatId}`, {
+      session: societyA.chair,
+    });
+    expect(after.body.occupancyStatus).toBe("owner_occupied");
+    expect(after.body.primaryOwner?.name).toBe("Wrongly Marked Tenant");
+    expect(after.body.tenants).toHaveLength(0);
+  });
+
   // ------------------------------------------------------------------- family
 
   test("family members can be added, edited and removed", async () => {
@@ -1194,12 +1237,58 @@ describe("society & resident management", () => {
     );
     expect(nowImported.body.total).toBe(1);
 
-    // Re-running the same file is idempotent.
+    // Preview treats existing phones as upsert (update), not unchanged.
+    const previewAgain = await api<ResidentImportPreviewDto>(
+      "/v1/admin/residents/import/preview",
+      {
+        method: "POST",
+        session: societyA.chair,
+        body: JSON.stringify({
+          rows: [
+            {
+              ...rows[0]!,
+              name: "CSV Good Renamed",
+              emergencyContact: "9000000001",
+            },
+          ],
+        }),
+      },
+    );
+    expect(previewAgain.status).toBe(200);
+    expect(previewAgain.body.willCreate).toBe(0);
+    expect(previewAgain.body.willUpdate).toBe(1);
+    expect(previewAgain.body.unchanged).toBe(0);
+    expect(previewAgain.body.rows[0]?.action).toBe("update");
+
+    // Apply updates matching fields; identical re-run stays idempotent.
+    const upserted = await api<ResidentImportResultDto>("/v1/admin/residents/import", {
+      method: "POST",
+      session: societyA.chair,
+      body: JSON.stringify({
+        rows: [
+          {
+            ...rows[0]!,
+            name: "CSV Good Renamed",
+            emergencyContact: "9000000001",
+          },
+        ],
+        sendInvites: false,
+      }),
+    });
+    expect(upserted.body.created).toBe(0);
+    expect(upserted.body.updated).toBe(1);
+
     const rerun = await api<ResidentImportResultDto>("/v1/admin/residents/import", {
       method: "POST",
       session: societyA.chair,
       body: JSON.stringify({
-        rows: [rows[0]!],
+        rows: [
+          {
+            ...rows[0]!,
+            name: "CSV Good Renamed",
+            emergencyContact: "9000000001",
+          },
+        ],
         sendInvites: false,
       }),
     });

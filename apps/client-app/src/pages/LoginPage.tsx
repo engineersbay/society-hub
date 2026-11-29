@@ -109,7 +109,7 @@ const LOGIN_METHODS: { id: Mode; label: string; hint: string; disabled?: boolean
   { id: "google", label: "Google", hint: "SSO" },
   { id: "pin", label: "PIN", hint: "Quick PIN" },
   { id: "password", label: "Email", hint: "Password" },
-  { id: "otp", label: "OTP", hint: "SMS later", disabled: true },
+  { id: "otp", label: "OTP", hint: "Phone" },
 ];
 
 function LoginMethodTabs({

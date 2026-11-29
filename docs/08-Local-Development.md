@@ -254,6 +254,16 @@ curl http://127.0.0.1:3000/health
 
 Use **Manage** (`manage.localhost:5174`) for SocietyHub platform employees (create societies, list/add/remove staff, add/edit/remove flats). Use **Client App** (`app.localhost:5173`) for society **Admin \| Resident** modes.
 
+### Keshav Heights Google Form → Residents CSV
+
+Society still collects owner / tenant / vehicle details via the existing Google Form. To load responses into KH:
+
+1. Open the linked Google Sheet → **File → Download → Comma-separated values (.csv)**.
+2. Client App (Admin) → **Residents → Add resident → Bulk import (CSV)**.
+3. Upload the export. The client auto-detects the form headers (vs the native SocietyHub template), maps owner + optional tenant, cars/bikes, and parking, then shows the usual preview → confirm import.
+4. Bare flat numbers (e.g. `1204`) default to wing **C**. Values like `C-1204` keep the wing from the cell.
+5. Import **upserts by phone**: re-uploading the same export updates name, contacts, vehicles, and parking for people already on file.
+
 ---
 
 ## 8. Useful scripts

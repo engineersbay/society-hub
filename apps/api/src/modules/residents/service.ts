@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { ResidentStatus, ResidentType } from "@society-hub/types";
 import { db } from "../../db/client";
 import { flats, residents, users } from "../../db/schema";
@@ -200,6 +200,27 @@ export async function updateResident(opts: {
   if (patch.residentType !== undefined) {
     membershipPatch.residentType = patch.residentType;
     membershipPatch.isOwner = isOwnerFor(patch.residentType);
+    // One owner per flat — demote any other live owners when promoting this one.
+    if (patch.residentType === "owner") {
+      await db
+        .update(residents)
+        .set({
+          residentType: "family",
+          isOwner: false,
+          isPrimary: false,
+          updatedBy: opts.actorUserId,
+        })
+        .where(
+          and(
+            eq(residents.tenantId, opts.tenantId),
+            eq(residents.flatId, row.flatId),
+            eq(residents.isDeleted, false),
+            eq(residents.residentType, "owner"),
+            ne(residents.id, opts.residentId),
+          ),
+        );
+      membershipPatch.isPrimary = patch.isPrimary ?? true;
+    }
   }
   if (patch.isPrimary !== undefined) membershipPatch.isPrimary = patch.isPrimary;
   if (patch.moveInDate !== undefined) {

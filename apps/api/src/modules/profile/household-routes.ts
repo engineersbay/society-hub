@@ -22,7 +22,7 @@ export const householdRoutes = new Elysia({ prefix: "/v1/household" })
     return addHouseholdMember({
       claims,
       name: parsed.name,
-      phone: parsed.phone,
+      phone: parsed.phone ?? null,
       email: parsed.email,
     });
   })
@@ -33,7 +33,7 @@ export const householdRoutes = new Elysia({ prefix: "/v1/household" })
       claims,
       userId: params.userId,
       name: parsed.name,
-      phone: parsed.phone,
+      phone: parsed.phone ?? null,
       email: parsed.email,
     });
   })

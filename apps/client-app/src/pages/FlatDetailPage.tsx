@@ -28,8 +28,11 @@ import {
 import { useAuth } from "../auth";
 import { canUseAdminMode } from "../app-mode";
 
-function occupantColumns(): ShColumn<FlatOccupantDto>[] {
-  return [
+function occupantColumns(opts?: {
+  onMakeOwner?: (o: FlatOccupantDto) => void;
+  makeOwnerBusyId?: string | null;
+}): ShColumn<FlatOccupantDto>[] {
+  const cols: ShColumn<FlatOccupantDto>[] = [
     {
       key: "name",
       header: "Name",
@@ -73,6 +76,30 @@ function occupantColumns(): ShColumn<FlatOccupantDto>[] {
       render: (o) => occupancyPeriod(o.moveInDate, o.moveOutDate),
     },
   ];
+  if (opts?.onMakeOwner) {
+    cols.push({
+      key: "actions",
+      header: "Actions",
+      render: (o) =>
+        o.residentType === "owner" || o.status !== "active" ? (
+          <span className="text-xs text-black/40">—</span>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            data-testid={`flat-make-owner-${o.residentId}`}
+            disabled={opts.makeOwnerBusyId === o.residentId}
+            onClick={(e) => {
+              e.stopPropagation();
+              opts.onMakeOwner?.(o);
+            }}
+          >
+            {opts.makeOwnerBusyId === o.residentId ? "Saving…" : "Make owner"}
+          </button>
+        ),
+    });
+  }
+  return cols;
 }
 
 export function FlatDetailPage() {
@@ -85,6 +112,8 @@ export function FlatDetailPage() {
   const [tab, setTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [makeOwnerBusyId, setMakeOwnerBusyId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -111,7 +140,34 @@ export function FlatDetailPage() {
       .catch(() => setHistory([]));
   }, [client, id, tab, allowed]);
 
-  const columns = useMemo(() => occupantColumns(), []);
+  async function makeOwner(o: FlatOccupantDto) {
+    setMakeOwnerBusyId(o.residentId);
+    setError(null);
+    setMessage(null);
+    try {
+      await client.updateResident(o.residentId, {
+        residentType: "owner",
+        isPrimary: true,
+      });
+      setMessage(`${o.name ?? "Resident"} is now the flat owner.`);
+      load();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.body.message : "Could not change ownership",
+      );
+    } finally {
+      setMakeOwnerBusyId(null);
+    }
+  }
+
+  const columns = useMemo(
+    () =>
+      occupantColumns({
+        onMakeOwner: makeOwner,
+        makeOwnerBusyId,
+      }),
+    [makeOwnerBusyId],
+  );
 
   if (!allowed) return <Navigate to="/dashboard" replace />;
   if (loading) return <p className="p-8">Loading…</p>;
@@ -173,8 +229,20 @@ export function FlatDetailPage() {
         ]}
       />
 
+      {message ? (
+        <p className="mt-3 text-sm text-[var(--leaf)]" data-testid="flat-message">
+          {message}
+        </p>
+      ) : null}
+
       {tab === "overview" && (
         <div className="mt-4 space-y-3">
+          <p className="text-xs text-black/50">
+            Occupancy is derived from memberships — not a toggle. Use{" "}
+            <strong>Make owner</strong> on a tenant/family row (or change Resident
+            type on their detail page) to move a flat from Tenant occupied to Owner
+            occupied.
+          </p>
           <ShSection title="Flat" testId="flat-overview">
             <ShDetailGrid>
               <ShDetailItem label="Building">{flat.buildingName ?? "—"}</ShDetailItem>

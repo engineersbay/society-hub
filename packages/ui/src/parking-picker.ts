@@ -36,15 +36,30 @@ export function parkingSlotsOfKind(
   return slots.filter((slot) => parkingKindOf(slot) === kind);
 }
 
+/** Wing A→D, then slot number numerically (A · 101 before A · 1001). */
+export function compareParkingSlots(a: ParkingRow, b: ParkingRow): number {
+  const wingA = (a.wing ?? "").trim();
+  const wingB = (b.wing ?? "").trim();
+  const wingCmp = wingA.localeCompare(wingB, undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+  if (wingCmp !== 0) return wingCmp;
+  return a.slotNumber.localeCompare(b.slotNumber, undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
 export function assignableParkingSlots(
   slots: ParkingRow[],
   kind: ParkingKind,
   flatId: string,
   currentSlotId: string,
 ): ParkingRow[] {
-  return parkingSlotsOfKind(slots, kind).filter((slot) =>
-    isParkingAssignable(slot, flatId, currentSlotId),
-  );
+  return parkingSlotsOfKind(slots, kind)
+    .filter((slot) => isParkingAssignable(slot, flatId, currentSlotId))
+    .sort(compareParkingSlots);
 }
 
 export function otherAssignedParkingSlots(
@@ -53,9 +68,9 @@ export function otherAssignedParkingSlots(
   flatId: string,
   currentSlotId: string,
 ): ParkingRow[] {
-  return parkingSlotsOfKind(slots, kind).filter(
-    (slot) => !isParkingAssignable(slot, flatId, currentSlotId),
-  );
+  return parkingSlotsOfKind(slots, kind)
+    .filter((slot) => !isParkingAssignable(slot, flatId, currentSlotId))
+    .sort(compareParkingSlots);
 }
 
 export function preferredParkingKind(

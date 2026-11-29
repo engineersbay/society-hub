@@ -232,7 +232,11 @@ export const rejectDocumentSchema = z.object({
 
 export const addHouseholdMemberSchema = z.object({
   name: z.string().min(1).max(120),
-  phone: z.string().min(10).max(15),
+  /** Optional — minors / dependents may have no mobile. */
+  phone: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    z.string().min(10).max(15).optional().nullable(),
+  ),
   email: z.preprocess(
     (v) => (typeof v === "string" && v.trim() === "" ? null : v),
     z.string().email().max(200).optional().nullable(),
