@@ -29,6 +29,7 @@ import {
   wings,
 } from "../../db/schema";
 import { AppError } from "../../lib/errors";
+import { deriveOccupancy, isDirectoryListed } from "../../lib/resident-lifecycle";
 
 export type ResidentListQuery = z.infer<typeof residentListQuerySchema>;
 
@@ -555,6 +556,12 @@ export async function getFlatWithStructure(tenantId: string, flatId: string) {
   return row;
 }
 
+/** SQL predicate: flat has a building-directory occupancy listing. */
+const directoryListedSql = sql`(
+  JSON_UNQUOTE(JSON_EXTRACT(${flats.detailsJson}, '$.directoryOccupied')) = 'true'
+  OR NULLIF(TRIM(JSON_UNQUOTE(JSON_EXTRACT(${flats.detailsJson}, '$.directoryOwners'))), '') IS NOT NULL
+)`;
+
 /**
  * Occupancy roll-up for the Admin dashboard. Counts are computed in SQL rather
  * than by loading rows, so this stays cheap as societies grow.
@@ -563,6 +570,7 @@ export async function occupancyStats(tenantId: string) {
   const [
     [flatRow],
     occupancyRows,
+    [directoryOnlyRow],
     statusRows,
     [pendingVerificationRow],
     [pendingInviteRow],
@@ -593,6 +601,24 @@ export async function occupancyStats(tenantId: string) {
       )
       .groupBy(residents.flatId),
     db
+      .select({ total: count() })
+      .from(flats)
+      .where(
+        and(
+          eq(flats.tenantId, tenantId),
+          eq(flats.isDeleted, false),
+          directoryListedSql,
+          sql`NOT EXISTS (
+            SELECT 1 FROM residents r
+            WHERE r.flat_id = ${flats.id}
+              AND r.tenant_id = ${tenantId}
+              AND r.is_deleted = 0
+              AND r.active_key IS NOT NULL
+              AND r.status IN ('active','pending_verification','suspended')
+          )`,
+        ),
+      ),
+    db
       .select({ status: residents.status, total: count() })
       .from(residents)
       .where(and(eq(residents.tenantId, tenantId), eq(residents.isDeleted, false)))
@@ -622,7 +648,9 @@ export async function occupancyStats(tenantId: string) {
 
   const byStatus = new Map(statusRows.map((r) => [r.status, Number(r.total)]));
   const totalFlats = Number(flatRow?.total ?? 0);
-  const occupiedFlats = occupancyRows.length;
+  const liveOccupied = occupancyRows.length;
+  const directoryOnly = Number(directoryOnlyRow?.total ?? 0);
+  const occupiedFlats = liveOccupied + directoryOnly;
   const tenantOccupied = occupancyRows.filter((r) => Number(r.hasTenant) === 1).length;
 
   return {
@@ -686,12 +714,16 @@ export async function listFlatsWithOccupancy(
   if (query.buildingId) filters.push(eq(buildings.id, query.buildingId));
   if (query.wingId) filters.push(eq(flats.wingId, query.wingId));
   if (query.occupancy === "vacant") {
-    filters.push(sql`COALESCE(${liveResidents.occupants}, 0) = 0`);
+    filters.push(
+      sql`COALESCE(${liveResidents.occupants}, 0) = 0 AND NOT ${directoryListedSql}`,
+    );
   } else if (query.occupancy === "tenant_occupied") {
     filters.push(sql`COALESCE(${liveResidents.tenants}, 0) > 0`);
   } else if (query.occupancy === "owner_occupied") {
     filters.push(
-      sql`COALESCE(${liveResidents.occupants}, 0) > 0 AND COALESCE(${liveResidents.tenants}, 0) = 0`,
+      sql`COALESCE(${liveResidents.tenants}, 0) = 0 AND (
+        COALESCE(${liveResidents.occupants}, 0) > 0 OR ${directoryListedSql}
+      )`,
     );
   }
   const where = and(...filters);
@@ -707,6 +739,7 @@ export async function listFlatsWithOccupancy(
         wingName: wings.name,
         buildingId: buildings.id,
         buildingName: buildings.name,
+        detailsJson: flats.detailsJson,
         occupants: sql<number>`COALESCE(${liveResidents.occupants}, 0)`,
         tenants: sql<number>`COALESCE(${liveResidents.tenants}, 0)`,
       })
@@ -717,7 +750,14 @@ export async function listFlatsWithOccupancy(
 
   const offset = (query.page - 1) * query.limit;
   const [rows, [totalRow]] = await Promise.all([
-    base().where(where).orderBy(asc(flats.number)).limit(query.limit).offset(offset),
+    base()
+      .where(where)
+      .orderBy(
+        sql`CAST(${flats.number} AS UNSIGNED)`,
+        asc(flats.number),
+      )
+      .limit(query.limit)
+      .offset(offset),
     db
       .select({ total: count() })
       .from(flats)
@@ -738,12 +778,14 @@ export async function listFlatsWithOccupancy(
       floor: r.floor,
       parkingSlot: r.parkingSlot,
       occupantCount: Number(r.occupants),
-      occupancyStatus:
-        Number(r.occupants) === 0
-          ? "vacant"
-          : Number(r.tenants) > 0
-            ? "tenant_occupied"
-            : "owner_occupied",
+      occupancyStatus: deriveOccupancy(
+        Number(r.tenants) > 0
+          ? [{ residentType: "tenant" as const }]
+          : Number(r.occupants) > 0
+            ? [{ residentType: "owner" as const }]
+            : [],
+        { directoryListed: isDirectoryListed(r.detailsJson) },
+      ),
     })),
     page: query.page,
     limit: query.limit,

@@ -24,7 +24,10 @@ import { residentFamilyMembers, societies } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { ActivityType, AuditEntity, listEntityActivity, recordAudit } from "../../lib/audit";
 import { softDelete } from "../../lib/soft-delete";
-import { deriveOccupancy } from "../../lib/resident-lifecycle";
+import {
+  deriveOccupancy,
+  isDirectoryListed,
+} from "../../lib/resident-lifecycle";
 import {
   authPlugin,
   requireAuth,
@@ -184,7 +187,9 @@ async function buildFlatDetail(
     childCount: flat.childCount ?? 0,
     seniorCitizenCount: flat.seniorCitizenCount ?? 0,
     details: parseDetails(flat.detailsJson),
-    occupancyStatus: deriveOccupancy(occupants),
+    occupancyStatus: deriveOccupancy(occupants, {
+      directoryListed: isDirectoryListed(flat.detailsJson),
+    }),
     primaryOwner,
     ownerEmergencyContact: formatEmergencyContact(ownerProfile),
     coOwners: owners.filter((o) => o !== primaryOwner),

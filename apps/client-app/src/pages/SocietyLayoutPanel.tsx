@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import type { BuildingDto, FlatDto, WingDto } from "@society-hub/types";
 import { useAuth } from "../auth";
 import { Icon } from "../components/icons";
+import {
+  compareFlatNumbers,
+  compareLayoutFloors,
+} from "../lib/society-layout-sort";
 
 function BuildingBlock({ building }: { building: BuildingDto }) {
   const { client } = useAuth();
@@ -41,7 +45,11 @@ function BuildingBlock({ building }: { building: BuildingDto }) {
           {wings.length === 0 && (
             <p className="text-xs text-black/40">No wings yet.</p>
           )}
-          {wings.map((w) => {
+          {[...wings]
+            .sort((a, b) =>
+              a.name.localeCompare(b.name, undefined, { numeric: true }),
+            )
+            .map((w) => {
             const flats = flatsByWing[w.id] ?? [];
             const byFloor = new Map<number | "unset", FlatDto[]>();
             flats.forEach((f) => {
@@ -50,6 +58,12 @@ function BuildingBlock({ building }: { building: BuildingDto }) {
               list.push(f);
               byFloor.set(key, list);
             });
+            for (const list of byFloor.values()) {
+              list.sort((a, b) => compareFlatNumbers(a.number, b.number));
+            }
+            const floors = [...byFloor.entries()].sort(([a], [b]) =>
+              compareLayoutFloors(a, b),
+            );
 
             return (
               <div key={w.id} className="rounded-lg border border-[var(--sand)] p-3">
@@ -58,7 +72,7 @@ function BuildingBlock({ building }: { building: BuildingDto }) {
                   <p className="mt-2 text-xs text-black/40">No flats yet.</p>
                 ) : (
                   <div className="mt-2 space-y-2">
-                    {[...byFloor.entries()].map(([floor, list]) => (
+                    {floors.map(([floor, list]) => (
                       <div key={String(floor)}>
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
                           {floor === "unset" ? "No floor set" : `Floor ${floor}`}
