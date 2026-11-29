@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import type {
   FlatDetailDto,
   FlatOccupancyHistoryEntryDto,
   FlatOccupantDto,
+  ParkingKind,
+  ParkingSlotDto,
 } from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
 import {
@@ -13,6 +15,8 @@ import {
   ShDataTable,
   ShDetailGrid,
   ShDetailItem,
+  ShField,
+  ShFormGrid,
   ShPage,
   ShPageHeader,
   ShSection,
@@ -21,12 +25,15 @@ import {
   flatLabel,
   occupancyBadgeClass,
   occupancyPeriod,
+  parkingKindOf,
   residentStatusBadgeClass,
   verificationBadgeClass,
   type ShColumn,
 } from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { canUseAdminMode } from "../app-mode";
+import { AllottedParkingFields } from "../components/AllottedParkingFields";
+import { HouseholdAgeCounts } from "../components/HouseholdAgeCounts";
 
 function occupantColumns(opts?: {
   onMakeOwner?: (o: FlatOccupantDto) => void;
@@ -243,52 +250,12 @@ export function FlatDetailPage() {
             type on their detail page) to move a flat from Tenant occupied to Owner
             occupied.
           </p>
-          <ShSection title="Flat" testId="flat-overview">
-            <ShDetailGrid>
-              <ShDetailItem label="Building">{flat.buildingName ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Wing">{flat.wingName ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Floor">{flat.floor ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Flat number">{flat.number}</ShDetailItem>
-              <ShDetailItem label="Parking">{flat.parkingSlot ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Occupancy" testId="flat-occupancy">
-                {OCCUPANCY_LABELS[flat.occupancyStatus]}
-              </ShDetailItem>
-              <ShDetailItem label="Owner">
-                {flat.primaryOwner?.name ?? "—"}
-              </ShDetailItem>
-              {flat.details?.directoryOwners ? (
-                <ShDetailItem label="Directory nameplate" testId="flat-directory-owners">
-                  {flat.details.directoryOwners}
-                </ShDetailItem>
-              ) : null}
-              <ShDetailItem label="Owner phone">
-                {flat.primaryOwner?.phone ?? "—"}
-              </ShDetailItem>
-              <ShDetailItem label="Owner email">
-                {flat.primaryOwner?.email ?? "—"}
-              </ShDetailItem>
-              <ShDetailItem label="Emergency contact" testId="flat-emergency-contact">
-                {flat.ownerEmergencyContact ?? "—"}
-              </ShDetailItem>
-              <ShDetailItem label="People in flat" testId="flat-household-counts">
-                {flat.adultCount + flat.childCount + flat.seniorCitizenCount} total
-                {" · "}
-                {flat.adultCount} adult
-                {flat.adultCount === 1 ? "" : "s"}
-                {" · "}
-                {flat.childCount} child
-                {flat.childCount === 1 ? "" : "ren"}
-                {" · "}
-                {flat.seniorCitizenCount} senior
-                {flat.seniorCitizenCount === 1 ? "" : "s"}
-              </ShDetailItem>
-              <ShDetailItem label="App users on flat">
-                {activeOccupants.length}
-              </ShDetailItem>
-              <ShDetailItem label="Vehicles">{flat.vehicles.length}</ShDetailItem>
-              <ShDetailItem label="Documents">{flat.documentCount}</ShDetailItem>
-            </ShDetailGrid>
-          </ShSection>
+          <FlatOverviewSection
+            flat={flat}
+            activeOccupants={activeOccupants.length}
+            onChanged={load}
+            onMessage={setMessage}
+          />
 
           <ShSection
             title="Ownership"
@@ -429,5 +396,209 @@ export function FlatDetailPage() {
         </div>
       )}
     </ShPage>
+  );
+}
+
+function FlatOverviewSection({
+  flat,
+  activeOccupants,
+  onChanged,
+  onMessage,
+}: {
+  flat: FlatDetailDto;
+  activeOccupants: number;
+  onChanged: () => void;
+  onMessage: (message: string | null) => void;
+}) {
+  const { client } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const [parkings, setParkings] = useState<ParkingSlotDto[]>([]);
+  const [parkingKind, setParkingKind] = useState<ParkingKind>("puzzle");
+  const [parkingSlot, setParkingSlot] = useState(flat.parkingSlot ?? "");
+  const [parkingSlotId, setParkingSlotId] = useState("");
+  const [floor, setFloor] = useState(flat.floor != null ? String(flat.floor) : "");
+  const [pngGas, setPngGas] = useState(Boolean(flat.pngGasConnection));
+  const [adults, setAdults] = useState(String(flat.adultCount));
+  const [children, setChildren] = useState(String(flat.childCount));
+  const [seniors, setSeniors] = useState(String(flat.seniorCitizenCount));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEdit() {
+    setParkingSlot(flat.parkingSlot ?? "");
+    setParkingSlotId("");
+    setFloor(flat.floor != null ? String(flat.floor) : "");
+    setPngGas(Boolean(flat.pngGasConnection));
+    setAdults(String(flat.adultCount));
+    setChildren(String(flat.childCount));
+    setSeniors(String(flat.seniorCitizenCount));
+    setError(null);
+    setEditing(true);
+    void client.listParkings().then((rows) => {
+      setParkings(rows);
+      const match = rows.find(
+        (p) =>
+          p.flatId === flat.id ||
+          (flat.parkingSlot && p.slotNumber === flat.parkingSlot),
+      );
+      if (match) {
+        setParkingSlotId(match.id);
+        setParkingSlot(match.slotNumber);
+        setParkingKind(parkingKindOf(match));
+      }
+    });
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    onMessage(null);
+    try {
+      await client.updateFlatRegistry(flat.id, {
+        floor: floor.trim() === "" ? null : Number(floor),
+        parkingSlot: parkingSlot || null,
+        parkingSlotId: parkingSlotId || null,
+        pngGasConnection: pngGas,
+        adultCount: Number(adults) || 0,
+        childCount: Number(children) || 0,
+        seniorCitizenCount: Number(seniors) || 0,
+      });
+      setEditing(false);
+      onMessage("Flat details updated.");
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ShSection title="Flat" testId="flat-overview">
+      {!editing ? (
+        <>
+          <div className="mb-3 flex justify-end">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="flat-overview-edit"
+              onClick={startEdit}
+            >
+              Edit
+            </button>
+          </div>
+          <ShDetailGrid>
+            <ShDetailItem label="Building">{flat.buildingName ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Wing">{flat.wingName ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Floor">{flat.floor ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Flat number">{flat.number}</ShDetailItem>
+            <ShDetailItem label="Parking">{flat.parkingSlot ?? "—"}</ShDetailItem>
+            <ShDetailItem label="PNG gas">
+              {flat.pngGasConnection ? "Taken" : "Not taken"}
+            </ShDetailItem>
+            <ShDetailItem label="Occupancy" testId="flat-occupancy">
+              {OCCUPANCY_LABELS[flat.occupancyStatus]}
+            </ShDetailItem>
+            <ShDetailItem label="Owner">{flat.primaryOwner?.name ?? "—"}</ShDetailItem>
+            {flat.details?.directoryOwners ? (
+              <ShDetailItem label="Directory nameplate" testId="flat-directory-owners">
+                {flat.details.directoryOwners}
+              </ShDetailItem>
+            ) : null}
+            <ShDetailItem label="Owner phone">
+              {flat.primaryOwner?.phone ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="Owner email">
+              {flat.primaryOwner?.email ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="Emergency contact" testId="flat-emergency-contact">
+              {flat.ownerEmergencyContact ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="People in flat" testId="flat-household-counts">
+              {flat.adultCount + flat.childCount + flat.seniorCitizenCount} total
+              {" · "}
+              {flat.adultCount} adult{flat.adultCount === 1 ? "" : "s"}
+              {" · "}
+              {flat.childCount} child{flat.childCount === 1 ? "" : "ren"}
+              {" · "}
+              {flat.seniorCitizenCount} senior
+              {flat.seniorCitizenCount === 1 ? "" : "s"}
+            </ShDetailItem>
+            <ShDetailItem label="App users on flat">{activeOccupants}</ShDetailItem>
+            <ShDetailItem label="Vehicles">{flat.vehicles.length}</ShDetailItem>
+            <ShDetailItem label="Documents">{flat.documentCount}</ShDetailItem>
+          </ShDetailGrid>
+        </>
+      ) : (
+        <form className="space-y-3" onSubmit={save} data-testid="flat-overview-form">
+          <ShFormGrid>
+            <ShField label="Floor" htmlFor="flat-edit-floor">
+              <input
+                id="flat-edit-floor"
+                className="input"
+                type="number"
+                min={0}
+                value={floor}
+                onChange={(e) => setFloor(e.target.value)}
+              />
+            </ShField>
+            <AllottedParkingFields
+              parkings={parkings}
+              parkingKind={parkingKind}
+              parkingSlot={parkingSlot}
+              parkingSlotId={parkingSlotId}
+              flatId={flat.id}
+              wing={flat.wingName}
+              testIdPrefix="flat-edit"
+              onKindChange={(kind, slotNumber, slotId) => {
+                setParkingKind(kind);
+                setParkingSlot(slotNumber);
+                setParkingSlotId(slotId);
+              }}
+              onSlotChange={(slotNumber, slotId) => {
+                setParkingSlot(slotNumber);
+                setParkingSlotId(slotId);
+              }}
+            />
+            <ShField label="PNG gas connection" htmlFor="flat-edit-png">
+              <select
+                id="flat-edit-png"
+                className="input"
+                data-testid="flat-edit-png"
+                value={pngGas ? "yes" : "no"}
+                onChange={(e) => setPngGas(e.target.value === "yes")}
+              >
+                <option value="no">Not taken</option>
+                <option value="yes">Taken</option>
+              </select>
+            </ShField>
+            <HouseholdAgeCounts
+              testIdPrefix="flat-edit"
+              adultCount={adults}
+              childCount={children}
+              seniorCitizenCount={seniors}
+              onAdultsChange={setAdults}
+              onChildrenChange={setChildren}
+              onSeniorsChange={setSeniors}
+            />
+          </ShFormGrid>
+          {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-primary btn-sm" type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => setEditing(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </ShSection>
   );
 }

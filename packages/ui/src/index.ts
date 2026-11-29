@@ -94,6 +94,13 @@ export {
 export { WingFlatSelect } from "./wing-flat-select";
 export { ShTabPanel, ShTabs } from "./tabs";
 export {
+  formatProposedValue,
+  kindLabel,
+  profileChangeDetailRows,
+  type ProfileChangeDetailRow,
+} from "./profile-change-details";
+export { ShDatePicker, formatDateOfBirth } from "./date-picker";
+export {
   CsvImportPreviewDialog,
   type CsvPreviewColumn,
 } from "./csv-import-preview";

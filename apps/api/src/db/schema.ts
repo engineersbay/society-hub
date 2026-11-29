@@ -2,6 +2,7 @@ import {
   mysqlTable,
   varchar,
   char,
+  date,
   datetime,
   boolean,
   text,
@@ -144,6 +145,8 @@ export const users = mysqlTable(
     googleSub: varchar("google_sub", { length: 128 }),
     pinHash: varchar("pin_hash", { length: 255 }),
     pinUpdatedAt: datetime("pin_updated_at", { mode: "string", fsp: 3 }),
+    /** Optional — for future birthday wishes; never required for login. */
+    dateOfBirth: date("date_of_birth", { mode: "string" }),
     ...timestamps,
   },
   (t) => [
@@ -278,6 +281,8 @@ export const residentFamilyMembers = mysqlTable(
       .default("other"),
     phone: varchar("phone", { length: 20 }),
     email: varchar("email", { length: 200 }),
+    /** Optional — for future birthday wishes. */
+    dateOfBirth: date("date_of_birth", { mode: "string" }),
     /** Set when this household member also has a SocietyHub account. */
     linkedUserId: char("linked_user_id", { length: 36 }),
     ...timestamps,

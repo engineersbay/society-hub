@@ -15,12 +15,13 @@ import {
   residentListQuerySchema,
   suspendResidentSchema,
   updateFamilyMemberSchema,
+  updateFlatRegistrySchema,
   updateResidentSchema,
   uploadDocumentMetaSchema,
 } from "@society-hub/validation";
 import { env } from "../../config";
 import { db } from "../../db/client";
-import { residentFamilyMembers, societies } from "../../db/schema";
+import { flats, residentFamilyMembers, societies, users } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { ActivityType, AuditEntity, listEntityActivity, recordAudit } from "../../lib/audit";
 import { softDelete } from "../../lib/soft-delete";
@@ -33,7 +34,10 @@ import {
   requireAuth,
   requireSocietyStaff,
 } from "../../lib/auth-context";
-import { onboardResidentIntoTenant } from "../admin/onboard-resident";
+import {
+  onboardResidentIntoTenant,
+  syncFlatOnboardFields,
+} from "../admin/onboard-resident";
 import { deliverOnboardWelcome } from "../../lib/messaging/onboard-welcome";
 import {
   countDocumentsForFlat,
@@ -53,6 +57,7 @@ import {
   occupancyStats,
   parseCommunicationPreferences,
 } from "./repository";
+import { listResidentVehicles } from "../admin/onboard-resident";
 import {
   getDocumentRow,
   readDocumentFile,
@@ -83,7 +88,7 @@ async function buildResidentDetail(
   const summary = await getResidentSummary(tenantId, residentId);
   const row = await getResidentRow(tenantId, residentId);
 
-  const [society, profile, family, documents, vehicles, roles, allMemberships] =
+  const [society, profile, family, documents, vehicles, roles, allMemberships, userRow, flatRow] =
     await Promise.all([
       db
         .select({ name: societies.name })
@@ -93,14 +98,31 @@ async function buildResidentDetail(
       getProfileRow(tenantId, row.userId),
       listFamilyMembers(tenantId, residentId),
       listDocuments(tenantId, residentId),
-      listVehiclesForFlat(tenantId, row.flatId),
+      listResidentVehicles(tenantId, row.userId),
       listRolesForUser(tenantId, row.userId),
       listMembershipsForUser(tenantId, row.userId),
+      db
+        .select({ dateOfBirth: users.dateOfBirth })
+        .from(users)
+        .where(eq(users.id, row.userId))
+        .limit(1),
+      db
+        .select({
+          pngGasConnection: flats.pngGasConnection,
+          adultCount: flats.adultCount,
+          childCount: flats.childCount,
+          seniorCitizenCount: flats.seniorCitizenCount,
+          parkingSlot: flats.parkingSlot,
+        })
+        .from(flats)
+        .where(and(eq(flats.id, row.flatId), eq(flats.isDeleted, false)))
+        .limit(1),
     ]);
 
   const verifier = row.verifiedBy
     ? await getResidentVerifierName(row.verifiedBy)
     : null;
+  const flat = flatRow[0];
 
   return {
     ...summary,
@@ -111,6 +133,7 @@ async function buildResidentDetail(
     verifiedAt: row.verifiedAt,
     verifiedByName: verifier,
     roles,
+    dateOfBirth: userRow[0]?.dateOfBirth ?? null,
     emergencyContactName: profile?.emergencyContactName ?? null,
     emergencyContactRelation: profile?.emergencyContactRelation ?? null,
     emergencyContactPhone:
@@ -119,6 +142,10 @@ async function buildResidentDetail(
     communicationPreferences: parseCommunicationPreferences(
       profile?.communicationPrefsJson,
     ),
+    pngGasConnection: flat ? Boolean(flat.pngGasConnection) : null,
+    adultCount: flat ? Number(flat.adultCount ?? 0) : null,
+    childCount: flat ? Number(flat.childCount ?? 0) : null,
+    seniorCitizenCount: flat ? Number(flat.seniorCitizenCount ?? 0) : null,
     family,
     documents,
     vehicles,
@@ -183,6 +210,7 @@ async function buildFlatDetail(
     buildingName: flat.buildingName,
     floor: flat.floor,
     parkingSlot: flat.parkingSlot,
+    pngGasConnection: Boolean(flat.pngGasConnection),
     adultCount: flat.adultCount ?? 0,
     childCount: flat.childCount ?? 0,
     seniorCitizenCount: flat.seniorCitizenCount ?? 0,
@@ -376,6 +404,7 @@ export const adminResidentRoutes = new Elysia({ prefix: "/v1/admin/residents" })
       relationship: parsed.relationship,
       phone: parsed.phone ?? null,
       email: parsed.email ?? null,
+      dateOfBirth: parsed.dateOfBirth ?? null,
       createdBy: claims.sub,
       updatedBy: claims.sub,
     });
@@ -418,6 +447,9 @@ export const adminResidentRoutes = new Elysia({ prefix: "/v1/admin/residents" })
           : {}),
         ...(parsed.phone !== undefined ? { phone: parsed.phone } : {}),
         ...(parsed.email !== undefined ? { email: parsed.email } : {}),
+        ...(parsed.dateOfBirth !== undefined
+          ? { dateOfBirth: parsed.dateOfBirth }
+          : {}),
         updatedBy: claims.sub,
       })
       .where(eq(residentFamilyMembers.id, params.familyId));
@@ -542,6 +574,46 @@ export const adminFlatRoutes = new Elysia({ prefix: "/v1/admin/flats" })
   .get("/:id", async ({ auth, params }) => {
     const claims = requireAuth(auth);
     requireSocietyStaff(claims);
+    return buildFlatDetail(claims.tenantId, params.id);
+  })
+  .patch("/:id", async ({ auth, params, body }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    const parsed = updateFlatRegistrySchema.parse(body);
+    const structure = await getFlatWithStructure(claims.tenantId, params.id);
+    const [flat] = await db
+      .select()
+      .from(flats)
+      .where(
+        and(
+          eq(flats.id, params.id),
+          eq(flats.tenantId, claims.tenantId),
+          eq(flats.isDeleted, false),
+        ),
+      )
+      .limit(1);
+    if (!flat) throw new AppError(404, "not_found", "Flat not found");
+    await syncFlatOnboardFields({
+      tenantId: claims.tenantId,
+      flat,
+      floor: parsed.floor,
+      parkingSlot: parsed.parkingSlot,
+      parkingSlotId: parsed.parkingSlotId,
+      pngGasConnection: parsed.pngGasConnection,
+      adultCount: parsed.adultCount,
+      childCount: parsed.childCount,
+      seniorCitizenCount: parsed.seniorCitizenCount,
+      actorUserId: claims.sub,
+    });
+    await recordAudit({
+      tenantId: claims.tenantId,
+      actorUserId: claims.sub,
+      action: ActivityType.RESIDENT_UPDATED,
+      entityType: "flat",
+      entityId: structure.id,
+      message: "Flat registry details updated",
+      meta: { fields: Object.keys(parsed) },
+    });
     return buildFlatDetail(claims.tenantId, params.id);
   })
   .get("/:id/residents", async ({ auth, params }) => {

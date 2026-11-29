@@ -10,6 +10,12 @@ import {
   isOwnerFor,
   toMysqlDateTime,
 } from "../../lib/resident-lifecycle";
+import {
+  assertHouseholdVehicleQuota,
+  primaryVehicleNumber,
+  replaceResidentVehicles,
+} from "../admin/onboard-resident";
+import { upsertProfile } from "../profile/upsert-profile";
 import { getResidentRow } from "./repository";
 
 /** Flat number for audit/notification copy; null when the flat is gone. */
@@ -187,10 +193,27 @@ export async function updateResident(opts: {
     name?: string;
     phone?: string;
     email?: string | null;
+    dateOfBirth?: string | null;
     residentType?: ResidentType;
     isPrimary?: boolean;
     moveInDate?: string | null;
     remarks?: string | null;
+    vehicles?: Array<{
+      kind: "two_wheeler" | "four_wheeler";
+      registrationNumber?: string | null;
+      parkingPurchased?: boolean;
+      parkingSlot?: string | null;
+    }>;
+    emergencyContact?: string | null;
+    emergencyContactName?: string | null;
+    emergencyContactRelation?: string | null;
+    emergencyContactPhone?: string | null;
+    pngGasConnection?: boolean;
+    adultCount?: number;
+    childCount?: number;
+    seniorCitizenCount?: number;
+    parkingSlot?: string | null;
+    parkingSlotId?: string | null;
   };
 }) {
   const row = await getResidentRow(opts.tenantId, opts.residentId);
@@ -244,9 +267,87 @@ export async function updateResident(opts: {
   if (patch.email !== undefined) {
     userPatch.email = patch.email ? patch.email.toLowerCase().trim() : null;
   }
+  if (patch.dateOfBirth !== undefined) {
+    userPatch.dateOfBirth = patch.dateOfBirth;
+  }
   if (Object.keys(userPatch).length > 0) {
     userPatch.updatedBy = opts.actorUserId;
     await db.update(users).set(userPatch).where(eq(users.id, row.userId));
+  }
+
+  if (
+    patch.pngGasConnection !== undefined ||
+    patch.adultCount !== undefined ||
+    patch.childCount !== undefined ||
+    patch.seniorCitizenCount !== undefined ||
+    patch.parkingSlot !== undefined ||
+    patch.parkingSlotId !== undefined
+  ) {
+    const { syncFlatOnboardFields } = await import("../admin/onboard-resident");
+    const [flat] = await db
+      .select()
+      .from(flats)
+      .where(and(eq(flats.id, row.flatId), eq(flats.isDeleted, false)))
+      .limit(1);
+    if (flat) {
+      await syncFlatOnboardFields({
+        tenantId: opts.tenantId,
+        flat,
+        pngGasConnection: patch.pngGasConnection,
+        adultCount: patch.adultCount,
+        childCount: patch.childCount,
+        seniorCitizenCount: patch.seniorCitizenCount,
+        parkingSlot: patch.parkingSlot,
+        parkingSlotId: patch.parkingSlotId,
+        actorUserId: opts.actorUserId,
+      });
+    }
+  }
+
+  if (patch.vehicles !== undefined) {
+    const incoming = patch.vehicles.map((v) => ({
+      kind: v.kind,
+      registrationNumber: v.registrationNumber,
+      parkingPurchased: v.parkingPurchased,
+      parkingSlot: v.parkingSlot,
+    }));
+    await assertHouseholdVehicleQuota({
+      tenantId: opts.tenantId,
+      flatId: row.flatId,
+      userId: row.userId,
+      incoming,
+    });
+    await replaceResidentVehicles({
+      tenantId: opts.tenantId,
+      userId: row.userId,
+      actorUserId: opts.actorUserId,
+      vehicles: incoming,
+    });
+    await upsertProfile(opts.tenantId, row.userId, {
+      vehicleNumber: primaryVehicleNumber(incoming) ?? null,
+    });
+  }
+
+  if (
+    patch.emergencyContact !== undefined ||
+    patch.emergencyContactName !== undefined ||
+    patch.emergencyContactRelation !== undefined ||
+    patch.emergencyContactPhone !== undefined
+  ) {
+    await upsertProfile(opts.tenantId, row.userId, {
+      ...(patch.emergencyContact !== undefined
+        ? { emergencyContact: patch.emergencyContact }
+        : {}),
+      ...(patch.emergencyContactName !== undefined
+        ? { emergencyContactName: patch.emergencyContactName }
+        : {}),
+      ...(patch.emergencyContactRelation !== undefined
+        ? { emergencyContactRelation: patch.emergencyContactRelation }
+        : {}),
+      ...(patch.emergencyContactPhone !== undefined
+        ? { emergencyContactPhone: patch.emergencyContactPhone }
+        : {}),
+    });
   }
 
   await recordAudit({

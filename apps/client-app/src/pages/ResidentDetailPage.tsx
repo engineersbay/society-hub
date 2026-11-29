@@ -6,32 +6,51 @@ import type {
   ResidentDetailDto,
   ResidentDocumentType,
 } from "@society-hub/types";
+import {
+  INCLUDED_FOUR_WHEELER_PARKING,
+  INCLUDED_TWO_WHEELER_PARKING,
+  vehicleParkingQuotaMessage,
+} from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
+import type { ParkingKind, ParkingSlotDto } from "@society-hub/types";
 import {
   DOCUMENT_TYPE_LABELS,
   RELATIONSHIP_LABELS,
   RESIDENT_STATUS_LABELS,
   RESIDENT_TYPE_LABELS,
   ShConfirmDialog,
+  ShDatePicker,
   ShDetailGrid,
   ShDetailItem,
+  ShField,
+  ShFormGrid,
   ShPage,
   ShPageHeader,
   ShSection,
   ShCountTabs,
   VERIFICATION_STATUS_LABELS,
   flatLabel,
+  formatDateOfBirth,
   occupancyPeriod,
+  parkingKindOf,
   residentStatusBadgeClass,
   verificationBadgeClass,
 } from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { canUseAdminMode } from "../app-mode";
+import { AllottedParkingFields } from "../components/AllottedParkingFields";
 import {
   AssignTeamRoleDialog,
   staffRolesOf,
   type StaffRole,
 } from "../components/AssignTeamRoleDialog";
+import { HouseholdAgeCounts } from "../components/HouseholdAgeCounts";
+import { VehicleFields } from "../components/VehicleFields";
+import {
+  draftsFromVehicles,
+  toVehiclePayload,
+  type VehicleDraft,
+} from "../lib/vehicle-draft";
 
 type ActionKind =
   | "verify"
@@ -438,49 +457,8 @@ export function ResidentDetailPage() {
             )}
           </ShSection>
 
-          <ShSection title="Society & flat" testId="resident-flat">
-            <ShDetailGrid>
-              <ShDetailItem label="Society">{resident.societyName ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Building">
-                {resident.flat?.buildingName ?? "—"}
-              </ShDetailItem>
-              <ShDetailItem label="Wing">{resident.flat?.wingName ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Flat">
-                {resident.flat ? (
-                  <Link
-                    className="text-[var(--leaf-dark)]"
-                    to={`/flats/${resident.flat.id}`}
-                    data-testid="resident-flat-link"
-                  >
-                    {flatLabel(resident.flat)}
-                  </Link>
-                ) : (
-                  "—"
-                )}
-              </ShDetailItem>
-              <ShDetailItem label="Floor">{resident.flat?.floor ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Parking">
-                {resident.flat?.parkingSlot ?? "—"}
-              </ShDetailItem>
-            </ShDetailGrid>
-          </ShSection>
-
-          <ShSection title="Contact" testId="resident-contact">
-            <ShDetailGrid>
-              <ShDetailItem label="Phone">{resident.phone ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Email">{resident.email ?? "—"}</ShDetailItem>
-              <ShDetailItem label="Emergency contact">
-                {resident.emergencyContactName ?? "—"}
-              </ShDetailItem>
-              <ShDetailItem label="Relationship">
-                {resident.emergencyContactRelation ?? "—"}
-              </ShDetailItem>
-              <ShDetailItem label="Emergency phone">
-                {resident.emergencyContactPhone ?? "—"}
-              </ShDetailItem>
-              <ShDetailItem label="Vehicle">{resident.vehicleNumber ?? "—"}</ShDetailItem>
-            </ShDetailGrid>
-          </ShSection>
+          <FlatRegistrySection resident={resident} onChanged={load} onMessage={setMessage} />
+          <ContactSection resident={resident} onChanged={load} onMessage={setMessage} />
         </div>
       )}
 
@@ -502,29 +480,7 @@ export function ResidentDetailPage() {
       )}
 
       {tab === "vehicles" && (
-        <ShSection
-          title="Vehicles"
-          description="Two-wheelers and four-wheelers recorded for this household."
-          testId="resident-vehicles"
-        >
-          {resident.vehicles.length === 0 ? (
-            <p className="empty-state">No vehicles recorded for this flat.</p>
-          ) : (
-            <ul className="space-y-1.5 text-sm">
-              {resident.vehicles.map((v, i) => (
-                <li key={`${v.kind}-${v.registrationNumber ?? i}`} className="flex items-center gap-2">
-                  <span className="badge">
-                    {v.kind === "two_wheeler" ? "Two-wheeler" : "Four-wheeler"}
-                  </span>
-                  <span className="font-medium">{v.registrationNumber ?? "No number"}</span>
-                  {v.parkingSlot ? (
-                    <span className="text-black/45">Slot {v.parkingSlot}</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </ShSection>
+        <VehiclesTab resident={resident} onChanged={load} onMessage={setMessage} />
       )}
 
       {tab === "history" && (
@@ -625,6 +581,521 @@ export function ResidentDetailPage() {
   );
 }
 
+function ContactSection({
+  resident,
+  onChanged,
+  onMessage,
+}: {
+  resident: ResidentDetailDto;
+  onChanged: () => void;
+  onMessage: (message: string | null) => void;
+}) {
+  const { client } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(resident.name ?? "");
+  const [phone, setPhone] = useState(resident.phone ?? "");
+  const [email, setEmail] = useState(resident.email ?? "");
+  const [dateOfBirth, setDateOfBirth] = useState<string | null>(
+    resident.dateOfBirth ?? null,
+  );
+  const [emergencyName, setEmergencyName] = useState(
+    resident.emergencyContactName ?? "",
+  );
+  const [emergencyRelation, setEmergencyRelation] = useState(
+    resident.emergencyContactRelation ?? "",
+  );
+  const [emergencyPhone, setEmergencyPhone] = useState(
+    resident.emergencyContactPhone ?? "",
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEdit() {
+    setName(resident.name ?? "");
+    setPhone(resident.phone ?? "");
+    setEmail(resident.email ?? "");
+    setDateOfBirth(resident.dateOfBirth ?? null);
+    setEmergencyName(resident.emergencyContactName ?? "");
+    setEmergencyRelation(resident.emergencyContactRelation ?? "");
+    setEmergencyPhone(resident.emergencyContactPhone ?? "");
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    onMessage(null);
+    try {
+      await client.updateResident(resident.id, {
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim() || null,
+        dateOfBirth,
+        emergencyContactName: emergencyName.trim() || null,
+        emergencyContactRelation: emergencyRelation.trim() || null,
+        emergencyContactPhone: emergencyPhone.trim() || null,
+      });
+      setEditing(false);
+      onMessage("Contact details updated.");
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ShSection title="Contact" testId="resident-contact">
+      {!editing ? (
+        <>
+          <div className="mb-3 flex justify-end">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="resident-contact-edit"
+              onClick={startEdit}
+            >
+              Edit
+            </button>
+          </div>
+          <ShDetailGrid>
+            <ShDetailItem label="Phone">{resident.phone ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Email">{resident.email ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Date of birth">
+              {formatDateOfBirth(resident.dateOfBirth)}
+            </ShDetailItem>
+            <ShDetailItem label="Emergency contact">
+              {resident.emergencyContactName ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="Relationship">
+              {resident.emergencyContactRelation ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="Emergency phone">
+              {resident.emergencyContactPhone ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="Vehicle">{resident.vehicleNumber ?? "—"}</ShDetailItem>
+          </ShDetailGrid>
+        </>
+      ) : (
+        <form className="space-y-3" onSubmit={save} data-testid="resident-contact-form">
+          <ShFormGrid>
+            <ShField label="Name" htmlFor="resident-edit-name">
+              <input
+                id="resident-edit-name"
+                className="input"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </ShField>
+            <ShField label="Phone" htmlFor="resident-edit-phone">
+              <input
+                id="resident-edit-phone"
+                className="input"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </ShField>
+            <ShField label="Email" htmlFor="resident-edit-email">
+              <input
+                id="resident-edit-email"
+                className="input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </ShField>
+            <ShDatePicker
+              id="resident-edit-dob"
+              value={dateOfBirth}
+              onChange={setDateOfBirth}
+              testId="resident-edit-dob"
+            />
+            <ShField label="Emergency name" htmlFor="resident-edit-em-name">
+              <input
+                id="resident-edit-em-name"
+                className="input"
+                value={emergencyName}
+                onChange={(e) => setEmergencyName(e.target.value)}
+              />
+            </ShField>
+            <ShField label="Emergency relation" htmlFor="resident-edit-em-rel">
+              <input
+                id="resident-edit-em-rel"
+                className="input"
+                value={emergencyRelation}
+                onChange={(e) => setEmergencyRelation(e.target.value)}
+              />
+            </ShField>
+            <ShField label="Emergency phone" htmlFor="resident-edit-em-phone">
+              <input
+                id="resident-edit-em-phone"
+                className="input"
+                value={emergencyPhone}
+                onChange={(e) => setEmergencyPhone(e.target.value)}
+              />
+            </ShField>
+          </ShFormGrid>
+          {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-primary btn-sm" type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => setEditing(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </ShSection>
+  );
+}
+
+function FlatRegistrySection({
+  resident,
+  onChanged,
+  onMessage,
+}: {
+  resident: ResidentDetailDto;
+  onChanged: () => void;
+  onMessage: (message: string | null) => void;
+}) {
+  const { client } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const [parkings, setParkings] = useState<ParkingSlotDto[]>([]);
+  const [parkingKind, setParkingKind] = useState<ParkingKind>("puzzle");
+  const [parkingSlot, setParkingSlot] = useState(resident.flat?.parkingSlot ?? "");
+  const [parkingSlotId, setParkingSlotId] = useState("");
+  const [pngGas, setPngGas] = useState(Boolean(resident.pngGasConnection));
+  const [adults, setAdults] = useState(String(resident.adultCount ?? 0));
+  const [children, setChildren] = useState(String(resident.childCount ?? 0));
+  const [seniors, setSeniors] = useState(String(resident.seniorCitizenCount ?? 0));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEdit() {
+    setParkingSlot(resident.flat?.parkingSlot ?? "");
+    setParkingSlotId("");
+    setPngGas(Boolean(resident.pngGasConnection));
+    setAdults(String(resident.adultCount ?? 0));
+    setChildren(String(resident.childCount ?? 0));
+    setSeniors(String(resident.seniorCitizenCount ?? 0));
+    setError(null);
+    setEditing(true);
+    void client.listParkings().then((rows) => {
+      setParkings(rows);
+      const match = rows.find(
+        (p) =>
+          p.flatId === resident.flat?.id ||
+          (resident.flat?.parkingSlot &&
+            p.slotNumber === resident.flat.parkingSlot),
+      );
+      if (match) {
+        setParkingSlotId(match.id);
+        setParkingSlot(match.slotNumber);
+        setParkingKind(parkingKindOf(match));
+      }
+    });
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    onMessage(null);
+    try {
+      await client.updateResident(resident.id, {
+        pngGasConnection: pngGas,
+        adultCount: Number(adults) || 0,
+        childCount: Number(children) || 0,
+        seniorCitizenCount: Number(seniors) || 0,
+        parkingSlot: parkingSlot || null,
+        parkingSlotId: parkingSlotId || null,
+      });
+      setEditing(false);
+      onMessage("Flat details updated.");
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ShSection title="Society & flat" testId="resident-flat">
+      {!editing ? (
+        <>
+          <div className="mb-3 flex justify-end">
+            {resident.flat ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                data-testid="resident-flat-edit"
+                onClick={startEdit}
+              >
+                Edit
+              </button>
+            ) : null}
+          </div>
+          <ShDetailGrid>
+            <ShDetailItem label="Society">{resident.societyName ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Building">
+              {resident.flat?.buildingName ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="Wing">{resident.flat?.wingName ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Flat">
+              {resident.flat ? (
+                <Link
+                  className="text-[var(--leaf-dark)]"
+                  to={`/flats/${resident.flat.id}`}
+                  data-testid="resident-flat-link"
+                >
+                  {flatLabel(resident.flat)}
+                </Link>
+              ) : (
+                "—"
+              )}
+            </ShDetailItem>
+            <ShDetailItem label="Floor">{resident.flat?.floor ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Parking">
+              {resident.flat?.parkingSlot ?? "—"}
+            </ShDetailItem>
+            <ShDetailItem label="PNG gas">
+              {resident.pngGasConnection == null
+                ? "—"
+                : resident.pngGasConnection
+                  ? "Taken"
+                  : "Not taken"}
+            </ShDetailItem>
+            <ShDetailItem label="Adults">{resident.adultCount ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Children">{resident.childCount ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Seniors">
+              {resident.seniorCitizenCount ?? "—"}
+            </ShDetailItem>
+          </ShDetailGrid>
+        </>
+      ) : (
+        <form className="space-y-3" onSubmit={save} data-testid="resident-flat-form">
+          <ShFormGrid>
+            {resident.flat ? (
+              <AllottedParkingFields
+                parkings={parkings}
+                parkingKind={parkingKind}
+                parkingSlot={parkingSlot}
+                parkingSlotId={parkingSlotId}
+                flatId={resident.flat.id}
+                wing={resident.flat.wingName}
+                testIdPrefix="resident-flat"
+                onKindChange={(kind, slotNumber, slotId) => {
+                  setParkingKind(kind);
+                  setParkingSlot(slotNumber);
+                  setParkingSlotId(slotId);
+                }}
+                onSlotChange={(slotNumber, slotId) => {
+                  setParkingSlot(slotNumber);
+                  setParkingSlotId(slotId);
+                }}
+              />
+            ) : null}
+            <ShField label="PNG gas connection" htmlFor="resident-png">
+              <select
+                id="resident-png"
+                className="input"
+                data-testid="resident-png"
+                value={pngGas ? "yes" : "no"}
+                onChange={(e) => setPngGas(e.target.value === "yes")}
+              >
+                <option value="no">Not taken</option>
+                <option value="yes">Taken</option>
+              </select>
+            </ShField>
+            <HouseholdAgeCounts
+              testIdPrefix="resident-flat"
+              adultCount={adults}
+              childCount={children}
+              seniorCitizenCount={seniors}
+              onAdultsChange={setAdults}
+              onChildrenChange={setChildren}
+              onSeniorsChange={setSeniors}
+            />
+          </ShFormGrid>
+          {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-primary btn-sm" type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => setEditing(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </ShSection>
+  );
+}
+
+function VehiclesTab({
+  resident,
+  onChanged,
+  onMessage,
+}: {
+  resident: ResidentDetailDto;
+  onChanged: () => void;
+  onMessage: (message: string | null) => void;
+}) {
+  const { client } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const [twoWheelers, setTwoWheelers] = useState<VehicleDraft[]>([]);
+  const [fourWheelers, setFourWheelers] = useState<VehicleDraft[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEdit() {
+    setTwoWheelers(draftsFromVehicles(resident.vehicles, "two_wheeler"));
+    setFourWheelers(draftsFromVehicles(resident.vehicles, "four_wheeler"));
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const vehicles = [
+      ...toVehiclePayload("two_wheeler", twoWheelers, INCLUDED_TWO_WHEELER_PARKING, {
+        keepBlank: true,
+      }),
+      ...toVehiclePayload("four_wheeler", fourWheelers, INCLUDED_FOUR_WHEELER_PARKING, {
+        keepBlank: true,
+      }),
+    ];
+    const quotaError = vehicleParkingQuotaMessage(vehicles);
+    if (quotaError) {
+      setError(quotaError);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    onMessage(null);
+    try {
+      await client.updateResident(resident.id, { vehicles });
+      setEditing(false);
+      onMessage("Vehicles updated.");
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Could not save vehicles");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ShSection
+      title="Vehicles"
+      description="Vehicles registered for this person. Staff edits apply immediately."
+      testId="resident-vehicles"
+    >
+      {!editing ? (
+        <>
+          <div className="mb-3 flex justify-end">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="resident-vehicles-edit"
+              onClick={startEdit}
+            >
+              Edit
+            </button>
+          </div>
+          {resident.vehicles.length === 0 ? (
+            <p className="empty-state">No vehicles recorded for this flat.</p>
+          ) : (
+            <ul className="space-y-1.5 text-sm">
+              {resident.vehicles.map((v, i) => (
+                <li
+                  key={`${v.kind}-${v.registrationNumber ?? i}`}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span className="badge">
+                    {v.kind === "two_wheeler" ? "Two-wheeler" : "Four-wheeler"}
+                  </span>
+                  <span className="font-medium">{v.registrationNumber ?? "No number"}</span>
+                  {v.parkingSlot ? (
+                    <span className="text-black/45">Slot {v.parkingSlot}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <form className="space-y-3" onSubmit={(e) => void save(e)} data-testid="resident-vehicles-form">
+          <ShFormGrid>
+            <VehicleFields
+              kind="two_wheeler"
+              label="Two-wheelers"
+              included={INCLUDED_TWO_WHEELER_PARKING}
+              rows={twoWheelers}
+              onChange={setTwoWheelers}
+              testIdPrefix="resident"
+              registrationOptional
+            />
+            <VehicleFields
+              kind="four_wheeler"
+              label="Four-wheelers"
+              included={INCLUDED_FOUR_WHEELER_PARKING}
+              rows={fourWheelers}
+              onChange={setFourWheelers}
+              testIdPrefix="resident"
+              registrationOptional
+            />
+          </ShFormGrid>
+          {error && (
+            <p className="text-sm text-[var(--danger)]" data-testid="resident-vehicles-error">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={busy}
+              data-testid="resident-vehicles-save"
+            >
+              {busy ? "Saving…" : "Save vehicles"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              data-testid="resident-vehicles-cancel"
+              onClick={() => {
+                setEditing(false);
+                setError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </ShSection>
+  );
+}
+
 function FamilyTab({
   resident,
   onChanged,
@@ -635,27 +1106,55 @@ function FamilyTab({
   onRemove: (familyId: string) => void;
 }) {
   const { client } = useAuth();
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [relationship, setRelationship] = useState<FamilyRelationship>("spouse");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function add(e: FormEvent) {
+  function resetForm() {
+    setEditingId(null);
+    setName("");
+    setRelationship("spouse");
+    setPhone("");
+    setEmail("");
+    setDateOfBirth(null);
+  }
+
+  function startEdit(member: ResidentDetailDto["family"][number]) {
+    setEditingId(member.id);
+    setName(member.name);
+    setRelationship(member.relationship);
+    setPhone(member.phone ?? "");
+    setEmail(member.email ?? "");
+    setDateOfBirth(member.dateOfBirth ?? null);
+    setError(null);
+  }
+
+  async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    const body = {
+      name: name.trim(),
+      relationship,
+      phone: phone.trim() || null,
+      email: email.trim() || null,
+      dateOfBirth,
+    };
     try {
-      await client.addFamilyMember(resident.id, {
-        name: name.trim(),
-        relationship,
-        phone: phone.trim() || null,
-      });
-      setName("");
-      setPhone("");
+      if (editingId) {
+        await client.updateFamilyMember(resident.id, editingId, body);
+      } else {
+        await client.addFamilyMember(resident.id, body);
+      }
+      resetForm();
       onChanged();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.body.message : "Could not add");
+      setError(err instanceof ApiClientError ? err.body.message : "Could not save");
     } finally {
       setBusy(false);
     }
@@ -664,7 +1163,7 @@ function FamilyTab({
   return (
     <ShSection
       title="Family members"
-      description="Household members. Adding one here does not create a login account."
+      description="Named household members (no login). Include optional email and date of birth."
       testId="resident-family"
     >
       {resident.family.length === 0 ? (
@@ -672,70 +1171,117 @@ function FamilyTab({
       ) : (
         <ul className="mb-3 space-y-1.5 text-sm">
           {resident.family.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-2">
+            <li
+              key={f.id}
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--sand)]/70 p-2"
+            >
               <span className="font-medium">{f.name}</span>
               <span className="badge">{RELATIONSHIP_LABELS[f.relationship]}</span>
               {f.phone && <span className="text-black/45">{f.phone}</span>}
+              {f.email && <span className="text-black/45">{f.email}</span>}
+              {f.dateOfBirth && (
+                <span className="text-black/45">{formatDateOfBirth(f.dateOfBirth)}</span>
+              )}
               {f.linkedUserId && <span className="badge badge-success">Has account</span>}
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm ml-auto"
-                data-testid={`family-remove-${f.id}`}
-                onClick={() => onRemove(f.id)}
-              >
-                Remove
-              </button>
+              <span className="ml-auto flex gap-1">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  data-testid={`family-edit-${f.id}`}
+                  onClick={() => startEdit(f)}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  data-testid={`family-remove-${f.id}`}
+                  onClick={() => onRemove(f.id)}
+                >
+                  Remove
+                </button>
+              </span>
             </li>
           ))}
         </ul>
       )}
 
-      <form className="flex flex-wrap items-end gap-2" onSubmit={add} data-testid="family-form">
-        <div className="sh-field min-w-[10rem] flex-1">
-          <label className="label" htmlFor="family-name">
-            Name
-          </label>
-          <input
-            id="family-name"
-            className="input"
-            value={name}
-            required
-            data-testid="family-name"
-            onChange={(e) => setName(e.target.value)}
+      <form className="space-y-3" onSubmit={save} data-testid="family-form">
+        <p className="text-sm font-medium">
+          {editingId ? "Edit family member" : "Add family member"}
+        </p>
+        <ShFormGrid>
+          <ShField label="Name" htmlFor="family-name">
+            <input
+              id="family-name"
+              className="input"
+              value={name}
+              required
+              data-testid="family-name"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </ShField>
+          <ShField label="Relationship" htmlFor="family-relationship">
+            <select
+              id="family-relationship"
+              className="input"
+              value={relationship}
+              data-testid="family-relationship"
+              onChange={(e) => setRelationship(e.target.value as FamilyRelationship)}
+            >
+              {Object.entries(RELATIONSHIP_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </ShField>
+          <ShField label="Phone" htmlFor="family-phone">
+            <input
+              id="family-phone"
+              className="input"
+              value={phone}
+              data-testid="family-phone"
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </ShField>
+          <ShField label="Email (optional)" htmlFor="family-email">
+            <input
+              id="family-email"
+              className="input"
+              type="email"
+              value={email}
+              data-testid="family-email"
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </ShField>
+          <ShDatePicker
+            id="family-dob"
+            value={dateOfBirth}
+            onChange={setDateOfBirth}
+            testId="family-dob"
           />
-        </div>
-        <div className="sh-field min-w-[8rem]">
-          <label className="label" htmlFor="family-relationship">
-            Relationship
-          </label>
-          <select
-            id="family-relationship"
-            className="input"
-            value={relationship}
-            data-testid="family-relationship"
-            onChange={(e) => setRelationship(e.target.value as FamilyRelationship)}
+        </ShFormGrid>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="btn btn-primary btn-sm"
+            type="submit"
+            disabled={busy}
+            data-testid="family-add"
           >
-            {Object.entries(RELATIONSHIP_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+            {busy ? "Saving…" : editingId ? "Save member" : "Add member"}
+          </button>
+          {editingId ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={resetForm}
+            >
+              Cancel edit
+            </button>
+          ) : null}
         </div>
-        <div className="sh-field min-w-[9rem]">
-          <label className="label" htmlFor="family-phone">
-            Phone
-          </label>
-          <input
-            id="family-phone"
-            className="input"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-        </div>
-        <button className="btn btn-primary btn-sm" type="submit" disabled={busy} data-testid="family-add">
-          {busy ? "Adding…" : "Add member"}
-        </button>
       </form>
       {error && <p className="mt-2 text-sm text-[var(--danger)]">{error}</p>}
     </ShSection>

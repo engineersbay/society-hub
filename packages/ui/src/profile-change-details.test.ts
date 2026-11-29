@@ -1,0 +1,110 @@
+import { describe, expect, test } from "bun:test";
+import {
+  formatProposedValue,
+  kindLabel,
+  profileChangeDetailRows,
+} from "./profile-change-details";
+
+describe("profileChangeDetailRows", () => {
+  test("shows current → proposed for profile fields", () => {
+    const rows = profileChangeDetailRows({
+      kind: "profile",
+      proposed: {
+        adultCount: 2,
+        childCount: 1,
+        pngGasConnection: true,
+        parkingSlot: "A-101",
+        parkingSlotId: "11111111-1111-1111-1111-111111111111",
+        emergencyContact: "Aai 98000",
+        vehicles: [
+          {
+            kind: "four_wheeler",
+            registrationNumber: "MH12AB1234",
+            parkingPurchased: false,
+            parkingSlot: "A-101",
+          },
+        ],
+      },
+      current: {
+        adultCount: 0,
+        childCount: 0,
+        pngGasConnection: false,
+        parkingSlot: null,
+        emergencyContact: null,
+        vehicles: [],
+      },
+    });
+
+    expect(rows.find((r) => r.key === "parkingSlotId")).toBeUndefined();
+    expect(rows).toContainEqual({
+      key: "adultCount",
+      label: "Adults",
+      current: "0",
+      proposed: "2",
+    });
+    expect(rows).toContainEqual({
+      key: "pngGasConnection",
+      label: "PNG gas",
+      current: "No",
+      proposed: "Yes",
+    });
+    expect(rows.find((r) => r.key === "vehicles")?.proposed).toContain("MH12AB1234");
+    expect(rows.find((r) => r.key === "emergencyContact")).toMatchObject({
+      current: "—",
+      proposed: "Aai 98000",
+    });
+  });
+
+  test("formats household add rows", () => {
+    const rows = profileChangeDetailRows({
+      kind: "household_add",
+      proposed: {
+        name: "Trupti",
+        phone: "8779798677",
+        email: null,
+        dateOfBirth: "1992-04-15",
+      },
+      current: null,
+    });
+    expect(kindLabel("household_add")).toBe("Add family member");
+    expect(rows[0]).toMatchObject({ label: "Name", proposed: "Trupti" });
+    expect(rows[1]).toMatchObject({ label: "Mobile", proposed: "8779798677" });
+    expect(rows.find((r) => r.key === "dateOfBirth")).toMatchObject({
+      proposed: "1992-04-15",
+    });
+  });
+
+  test("formats household update with previous vs new", () => {
+    const rows = profileChangeDetailRows({
+      kind: "household_update",
+      proposed: { name: "Trupti S", phone: "9000000000", email: "t@example.com" },
+      current: { name: "Trupti", phone: "8779798677", email: null },
+    });
+    expect(rows.find((r) => r.key === "name")).toMatchObject({
+      current: "Trupti",
+      proposed: "Trupti S",
+    });
+    expect(rows.find((r) => r.key === "email")).toMatchObject({
+      current: "—",
+      proposed: "t@example.com",
+    });
+  });
+
+  test("includes date of birth on profile rows", () => {
+    const rows = profileChangeDetailRows({
+      kind: "profile",
+      proposed: { dateOfBirth: "1988-01-02" },
+      current: { dateOfBirth: null },
+    });
+    expect(rows).toContainEqual({
+      key: "dateOfBirth",
+      label: "Date of birth",
+      current: "—",
+      proposed: "1988-01-02",
+    });
+  });
+
+  test("formatProposedValue handles empty vehicles", () => {
+    expect(formatProposedValue("vehicles", [])).toBe("None");
+  });
+});

@@ -219,6 +219,7 @@ Login identity is **mobile**; `users.email` is optional and unique when set.
 Household members attached to a membership. `user_id` cannot represent them because a family member
 may have **no SocietyHub account** — `linked_user_id` is nullable and set only when they do.
 `relationship`: `spouse` | `child` | `parent` | `sibling` | `other`.
+Optional `email` and `date_of_birth` (DATE, YYYY-MM-DD) for contact and future birthday wishes.
 
 ### verification_documents
 
@@ -311,6 +312,7 @@ Queued resident self-service registry edits awaiting staff review.
 - `password_hash` nullable (bcrypt; used with email login)
 - `pin_hash` nullable (set after OTP/SSO)
 - `pin_updated_at` nullable
+- `date_of_birth` nullable DATE (optional; collected for future birthday wishes — no auto-send yet)
 - Google subject / phone as today
 - Roles via `user_roles.role`: `admin` | `resident` | `superadmin`
 - `password_reset_challenges` for forgot/reset password codes (email delivery via Resend in Phase 2; DEV returns code)
