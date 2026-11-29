@@ -877,6 +877,14 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
         { method: "DELETE" },
       ),
 
+    issueBootstrapOtp: (phone: string) =>
+      request<{ phone: string; code: string; expiresAt: string }>(
+        "/v1/manage/users/otp/issue",
+        {
+          method: "POST",
+          body: JSON.stringify({ phone }),
+        },
+      ),
     listPlatformUsers: (q?: string) => {
       const query = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
       return request<PlatformUserDto[]>(`/v1/manage/users${query}`);

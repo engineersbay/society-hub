@@ -6,6 +6,7 @@ import { auditLogs, societies, users } from "../db/schema";
 export const ActivityType = {
   USER_PASSWORD_LOGIN: "user.password_login",
   USER_OTP_LOGIN: "user.otp_login",
+  USER_OTP_ISSUED: "user.otp_issued",
   USER_PIN_LOGIN: "user.pin_login",
   USER_GOOGLE_LOGIN: "user.google_login",
   SOCIETY_CREATED: "society.created",
