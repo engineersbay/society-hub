@@ -69,18 +69,49 @@ export function isOwnerFor(residentType: ResidentType) {
 }
 
 /**
- * Occupancy is derived from live memberships, never stored. A flat counts as
- * tenant-occupied as soon as any tenant lives there — that is the fact an admin
- * cares about even when the owner also occupies part of the flat.
+ * True when the building directory lists this flat as occupied (nameplate
+ * import). Does not create a login — only informs derived occupancy.
+ */
+export function isDirectoryListed(detailsJson: string | null | undefined): boolean {
+  if (!detailsJson?.trim()) return false;
+  try {
+    const parsed = JSON.parse(detailsJson) as {
+      directoryOwners?: unknown;
+      directoryOccupied?: unknown;
+    };
+    if (
+      parsed.directoryOccupied === true ||
+      parsed.directoryOccupied === "true"
+    ) {
+      return true;
+    }
+    if (
+      typeof parsed.directoryOwners === "string" &&
+      parsed.directoryOwners.trim().length > 0
+    ) {
+      return true;
+    }
+  } catch {
+    /* ignore malformed details */
+  }
+  return false;
+}
+
+/**
+ * Occupancy is derived, never stored. Live memberships win; when nobody has an
+ * app membership yet, a building-directory listing still counts as
+ * owner-occupied so the flats blade matches the physical society.
  */
 export function deriveOccupancy(
   occupants: Array<{ residentType: ResidentType }>,
+  opts?: { directoryListed?: boolean },
 ): FlatOccupancyStatus {
-  if (occupants.length === 0) return "vacant";
   if (occupants.some((o) => o.residentType === "tenant")) {
     return "tenant_occupied";
   }
-  return "owner_occupied";
+  if (occupants.length > 0) return "owner_occupied";
+  if (opts?.directoryListed) return "owner_occupied";
+  return "vacant";
 }
 
 /** Verification outcome drives the membership status shown to the resident. */

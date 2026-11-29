@@ -5,6 +5,7 @@ import {
   assertTransition,
   canTransition,
   deriveOccupancy,
+  isDirectoryListed,
   isOccupying,
   isOwnerFor,
   statusAfterVerification,
@@ -114,6 +115,29 @@ describe("derived occupancy", () => {
 
   test("a household of family members alone is still owner occupied", () => {
     expect(deriveOccupancy([{ residentType: "family" }])).toBe("owner_occupied");
+  });
+
+  test("directory listing without memberships is owner occupied", () => {
+    expect(deriveOccupancy([], { directoryListed: true })).toBe("owner_occupied");
+  });
+
+  test("live tenant still wins over directory listing", () => {
+    expect(
+      deriveOccupancy([{ residentType: "tenant" }], { directoryListed: true }),
+    ).toBe("tenant_occupied");
+  });
+});
+
+describe("directory listing", () => {
+  test("reads nameplate and occupied flag from details_json", () => {
+    expect(isDirectoryListed(null)).toBe(false);
+    expect(isDirectoryListed("{}")).toBe(false);
+    expect(
+      isDirectoryListed(JSON.stringify({ directoryOwners: "MR. TEST" })),
+    ).toBe(true);
+    expect(
+      isDirectoryListed(JSON.stringify({ directoryOccupied: true })),
+    ).toBe(true);
   });
 });
 
