@@ -1307,6 +1307,8 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
 
     listParkingSlots: (page = 1, limit = 50) =>
       request<Paginated<ParkingSlotDto>>(`/v1/parking?page=${page}&limit=${limit}`),
+    listPickableParkings: () =>
+      request<ParkingSlotDto[]>("/v1/parking/pickable"),
     createParkingSlot: (body: {
       slotNumber: string;
       type?: string;

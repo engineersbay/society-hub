@@ -56,9 +56,17 @@ export function assignableParkingSlots(
   kind: ParkingKind,
   flatId: string,
   currentSlotId: string,
+  opts?: { wing?: string | null },
 ): ParkingRow[] {
+  const wing = opts?.wing?.trim().toUpperCase() || null;
   return parkingSlotsOfKind(slots, kind)
     .filter((slot) => isParkingAssignable(slot, flatId, currentSlotId))
+    .filter((slot) => {
+      if (!wing || kind !== "puzzle") return true;
+      // Keep lots already on this flat even if wing label differs.
+      if (slot.flatId === flatId || slot.id === currentSlotId) return true;
+      return (slot.wing ?? "").trim().toUpperCase() === wing;
+    })
     .sort(compareParkingSlots);
 }
 
@@ -94,11 +102,18 @@ export function parkingNumberHint(
   kind: ParkingKind,
   flatId: string,
   currentSlotId: string,
+  opts?: { wing?: string | null },
 ): string | null {
   if (slots.length === 0) {
     return "Add parking lots in Manage first, then pick a number here.";
   }
-  const assignable = assignableParkingSlots(slots, kind, flatId, currentSlotId);
+  const assignable = assignableParkingSlots(
+    slots,
+    kind,
+    flatId,
+    currentSlotId,
+    opts,
+  );
   if (assignable.length > 0) return null;
 
   const otherKind: ParkingKind = kind === "puzzle" ? "open" : "puzzle";
@@ -107,6 +122,7 @@ export function parkingNumberHint(
     otherKind,
     flatId,
     currentSlotId,
+    opts,
   ).length;
   const takenHere = otherAssignedParkingSlots(
     slots,

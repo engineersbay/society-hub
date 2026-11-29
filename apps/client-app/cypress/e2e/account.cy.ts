@@ -36,7 +36,7 @@ describe("Account flat details", () => {
       statusCode: 200,
       body: [],
     }).as("household");
-    cy.intercept("GET", "**/v1/parking", {
+    cy.intercept("GET", "**/v1/parking/pickable", {
       statusCode: 200,
       body: [
         {
@@ -49,6 +49,10 @@ describe("Account flat details", () => {
         },
       ],
     }).as("parkings");
+    cy.intercept("GET", "**/v1/parking?*", {
+      statusCode: 200,
+      body: { items: [], page: 1, limit: 50, total: 0 },
+    });
 
     cy.visit("/account");
     cy.wait("@profile");
@@ -316,7 +320,7 @@ describe("Account flat details", () => {
         },
       ],
     }).as("household");
-    cy.intercept("GET", "**/v1/parking", { statusCode: 200, body: [] });
+    cy.intercept("GET", "**/v1/parking/pickable", { statusCode: 200, body: [] });
 
     cy.visit("/account");
     cy.wait("@profile");

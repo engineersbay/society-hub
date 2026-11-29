@@ -649,6 +649,8 @@ export function OnboardHouseholdForm({
                 parkingSlot={parkingSlot}
                 parkingSlotId={parkingSlotId}
                 flatId={flatId}
+                wing={flats.find((f) => f.id === flatId)?.wingName ?? null}
+                showOtherAssigned
                 testIdPrefix="onboard"
                 onKindChange={(kind, slotNumber, slotId) => {
                   setParkingKind(kind);

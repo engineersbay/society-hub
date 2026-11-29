@@ -417,6 +417,7 @@ describe("sdk client", () => {
     await client.listVisitors();
     await client.createVisitor({ visitorName: "Ravi" });
     await client.listParkingSlots();
+    await client.listPickableParkings();
     await client.createParkingSlot({ slotNumber: "P-1" });
     await client.listBookings();
     await client.createBooking({
