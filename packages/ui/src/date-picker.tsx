@@ -2,12 +2,9 @@ import { useEffect, useId, useMemo, useState } from "react";
 import {
   MONTHS,
   daysInMonth,
-  formatDateOfBirth,
   parseIso,
   toIso,
 } from "./date-picker-logic";
-
-export { formatDateOfBirth } from "./date-picker-logic";
 
 /**
  * Birthday-friendly date picker: linked day / month / year selects.
