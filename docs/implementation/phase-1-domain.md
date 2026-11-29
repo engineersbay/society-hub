@@ -71,8 +71,14 @@ Indian housing scenarios this deliberately supports:
 
 - multiple owners on one flat (primary owner + co-owners),
 - an owner **and** a tenant living in the same flat,
-- one person owning several flats in the same society,
+- one person owning several flats in the same society
+  (**concurrent** live `residents` rows — onboard does **not** auto-move-out the first flat;
+  use `POST /v1/admin/residents/:id/move-out` when they actually leave),
 - a person who is a resident in one society and staff in another.
+
+Session note: JWT / household use the **primary** live flat (`is_primary`, then newest
+move-in). `UserDto.flatIds` / `flatNumbers` list every occupied flat so Client App can
+show them and let multi-flat owners pick which flat a complaint is for.
 
 ---
 

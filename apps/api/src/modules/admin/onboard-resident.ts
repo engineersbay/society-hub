@@ -363,13 +363,17 @@ export async function onboardResidentIntoTenant(
   const status: ResidentStatus = input.status ?? "active";
   const now = toMysqlDateTime(input.moveInDate ?? undefined);
 
-  const [live] = await db
+  // One person may hold concurrent active memberships on different flats
+  // in the same society (e.g. owns A-101 and A-102). Look up the live row
+  // for *this* flat only — never auto-close other flats; use move-out for that.
+  const [liveOnFlat] = await db
     .select()
     .from(residents)
     .where(
       and(
         eq(residents.userId, userId),
         eq(residents.tenantId, input.tenantId),
+        eq(residents.flatId, input.flatId),
         eq(residents.isDeleted, false),
         isNotNull(residents.activeKey),
       ),
@@ -377,14 +381,14 @@ export async function onboardResidentIntoTenant(
     .limit(1);
 
   let residentId: string;
-  if (live && live.flatId === input.flatId) {
-    residentId = live.id;
+  if (liveOnFlat) {
+    residentId = liveOnFlat.id;
     const typeChanged =
-      live.residentType !== residentType || live.isOwner !== isOwner;
+      liveOnFlat.residentType !== residentType || liveOnFlat.isOwner !== isOwner;
     const primaryChanged =
-      input.isPrimary !== undefined && live.isPrimary !== input.isPrimary;
+      input.isPrimary !== undefined && liveOnFlat.isPrimary !== input.isPrimary;
     const remarksChanged =
-      input.remarks !== undefined && live.remarks !== input.remarks;
+      input.remarks !== undefined && liveOnFlat.remarks !== input.remarks;
     if (typeChanged || primaryChanged || remarksChanged) {
       await db
         .update(residents)
@@ -395,32 +399,10 @@ export async function onboardResidentIntoTenant(
           ...(input.remarks !== undefined ? { remarks: input.remarks } : {}),
           updatedBy: input.actorUserId,
         })
-        .where(eq(residents.id, live.id));
+        .where(eq(residents.id, liveOnFlat.id));
       updated = true;
     }
   } else {
-    if (live) {
-      await db
-        .update(residents)
-        .set({
-          status: "moved_out",
-          activeKey: null,
-          moveOutDate: now,
-          moveOutReason: "Moved to another flat",
-          updatedBy: input.actorUserId,
-        })
-        .where(eq(residents.id, live.id));
-      await recordAudit({
-        tenantId: input.tenantId,
-        actorUserId: input.actorUserId,
-        action: ActivityType.RESIDENT_MOVED_OUT,
-        entityType: AuditEntity.RESIDENT,
-        entityId: live.id,
-        message: "Moved out — reassigned to another flat",
-        meta: { fromFlatId: live.flatId, toFlatId: input.flatId },
-      });
-    }
-
     residentId = crypto.randomUUID();
     await db.insert(residents).values({
       id: residentId,

@@ -41,6 +41,34 @@ describe("resolveComplaintFlatId", () => {
     }
   });
 
+  test("multi-flat owner may raise for any of their active flats", () => {
+    expect(
+      resolveComplaintFlatId({
+        role: "resident",
+        linkedFlatId: linked,
+        requestedFlatId: other,
+        activeFlatIds: [linked, other],
+      }),
+    ).toBe(other);
+  });
+
+  test("multi-flat owner cannot raise for a flat they do not occupy", () => {
+    const stranger = "33333333-3333-3333-3333-333333333333";
+    try {
+      resolveComplaintFlatId({
+        role: "resident",
+        linkedFlatId: linked,
+        requestedFlatId: stranger,
+        activeFlatIds: [linked, other],
+      });
+      throw new Error("expected AppError");
+    } catch (err) {
+      expect(err).toBeInstanceOf(AppError);
+      expect((err as AppError).status).toBe(403);
+      expect((err as AppError).code).toBe("forbidden");
+    }
+  });
+
   test("unlinked resident cannot pass a random flatId", () => {
     try {
       resolveComplaintFlatId({

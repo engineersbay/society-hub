@@ -69,6 +69,8 @@ describe("sdk client", () => {
           tenantId: "t",
           flatId: null,
           flatNumber: null,
+          flatIds: [],
+          flatNumbers: [],
           hasPin: false,
         });
       }
@@ -182,6 +184,8 @@ describe("sdk client", () => {
         tenantId: "t",
         flatId: null,
         flatNumber: null,
+        flatIds: [],
+        flatNumbers: [],
         hasPin: false,
       });
     }) as typeof fetch;

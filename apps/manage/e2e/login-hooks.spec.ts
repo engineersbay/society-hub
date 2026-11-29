@@ -10,6 +10,8 @@ const user = {
   tenantId: null,
   flatId: null,
   flatNumber: null,
+  flatIds: [],
+  flatNumbers: [],
   hasPin: false,
 };
 
