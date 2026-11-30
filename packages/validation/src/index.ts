@@ -709,6 +709,87 @@ export const updatePaymentAccountSchema = z.object({
   accountName: z.string().max(120).optional().nullable(),
   accountNumber: z.string().max(40).optional().nullable(),
   ifsc: z.string().max(20).optional().nullable(),
+  acceptOfflineUpi: z.boolean().optional(),
+  acceptBankTransfer: z.boolean().optional(),
+  acceptOfficePayment: z.boolean().optional(),
+  acceptOnline: z.boolean().optional(),
+});
+
+export const fundFyQuerySchema = z.object({
+  fy: z.coerce.number().int().min(2000).max(2100),
+});
+
+export const createFundCollectionSchema = z.object({
+  fy: z.number().int().min(2000).max(2100),
+  title: z.string().trim().min(1).max(200),
+  notes: z.string().max(2000).optional().nullable(),
+  perFlatPaise: z.number().int().min(1).optional().nullable(),
+  targetPaise: z.number().int().min(1).optional().nullable(),
+});
+
+export const issueFundCollectionSchema = z.object({
+  flatIds: z.array(z.string().uuid()).optional(),
+});
+
+export const createFundReceiptSchema = z.object({
+  amountPaise: z.number().int().min(1),
+  donorName: z.string().trim().max(200).optional().nullable(),
+  note: z.string().max(500).optional().nullable(),
+  receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD"),
+});
+
+export const fundReductionKindEnum = z.enum([
+  "security",
+  "team_payment",
+  "amc",
+  "mandir_puja",
+  "pujari_salary",
+  "other",
+]);
+
+export const createFundReductionSchema = z
+  .object({
+    fy: z.number().int().min(2000).max(2100),
+    kind: fundReductionKindEnum,
+    title: z.string().trim().max(200).optional().nullable(),
+    amountPaise: z.number().int().min(1),
+    spentOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD"),
+    note: z.string().max(500).optional().nullable(),
+    collectionId: z.string().uuid().optional().nullable(),
+    payeeUserId: z.string().uuid().optional().nullable(),
+    payeeName: z.string().trim().max(200).optional().nullable(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.kind === "other" && !val.title?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["title"],
+        message: "Title is required for Other reductions",
+      });
+    }
+  });
+
+export const setFundOpeningBalanceSchema = z.object({
+  openingBalancePaise: z.number().int(),
+});
+
+export const fundImportRowSchema = z.object({
+  fy: z.coerce.number().int().min(2000).max(2100),
+  rowType: z.enum(["collection", "reduction"]),
+  wing: z.string().optional().default(""),
+  flatNumber: z.string().optional().default(""),
+  residentName: z.string().optional().default(""),
+  phone: z.string().optional().default(""),
+  kind: z.string().optional().default(""),
+  title: z.string().optional().default(""),
+  amountRupees: z.string().optional().default(""),
+  date: z.string().optional().default(""),
+  note: z.string().optional().default(""),
+  payeeName: z.string().optional().default(""),
+});
+
+export const fundImportSchema = z.object({
+  rows: z.array(fundImportRowSchema).min(1),
 });
 
 export const reviewPaymentSchema = z.object({

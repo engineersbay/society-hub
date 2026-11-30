@@ -12,6 +12,9 @@ import { AccountPage } from "./pages/AccountPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { BillsPage } from "./pages/BillsPage";
 import { PaymentsPage } from "./pages/PaymentsPage";
+import { FundsPage } from "./pages/FundsPage";
+import { FundCollectionPage } from "./pages/FundCollectionPage";
+import { FundReportPage } from "./pages/FundReportPage";
 import { NoticesPage } from "./pages/NoticesPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { VisitorsPage } from "./pages/VisitorsPage";
@@ -88,6 +91,9 @@ export function App() {
         <Route path="complaints/:id" element={<ComplaintDetailPage />} />
         <Route path="bills" element={<BillsPage />} />
         <Route path="payments" element={<PaymentsPage />} />
+        <Route path="funds" element={<FundsPage />} />
+        <Route path="funds/report" element={<FundReportPage />} />
+        <Route path="funds/:id" element={<FundCollectionPage />} />
         <Route path="notices" element={<NoticesPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="visitors" element={<VisitorsPage />} />

@@ -55,6 +55,7 @@ if ! DEV_AUTH=true bun test --coverage \
     apps/api/src/visitor-pass.integration.test.ts \
     apps/api/src/communications.integration.test.ts \
     apps/api/src/vehicles.integration.test.ts \
+    apps/api/src/funds.integration.test.ts \
     apps/api/src/db/ensure-platform-admins.test.ts >"$COV_LOG" 2>&1; then
   echo "ERROR: integration tests or coverage threshold failed" >&2
   cat "$COV_LOG" >&2

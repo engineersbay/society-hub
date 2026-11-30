@@ -9,6 +9,7 @@ export type IconName =
   | "structure"
   | "bills"
   | "payments"
+  | "funds"
   | "notices"
   | "bell"
   | "audit"
@@ -77,6 +78,12 @@ const paths: Record<IconName, ReactElement> = {
     <>
       <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
       <path d="M9 8h6M9 12h6M9 16h3" strokeLinecap="round" />
+    </>
+  ),
+  funds: (
+    <>
+      <rect x="3" y="6" width="18" height="13" rx="2" />
+      <path d="M3 10h18M8 14h3M14 14h4" strokeLinecap="round" />
     </>
   ),
   payments: (

@@ -408,6 +408,14 @@ describe("Occupancy dashboard", () => {
           upcomingBookings: 1,
           publishedNotices: 3,
           unreadNotifications: 0,
+          fundFyStartYear: 2025,
+          fundFyLabel: "FY 2025–26",
+          fundClosingBalancePaise: 0,
+          fundCollectedPaise: 0,
+          fundReductionsPaise: 0,
+          fundAwaitingPaise: 0,
+          fundYourDuesPaise: 0,
+          fundPaidToYouPaise: 0,
           occupancy: mine
             ? null
             : {

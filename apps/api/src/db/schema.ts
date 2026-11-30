@@ -76,6 +76,12 @@ export const societies = mysqlTable(
     ifsc: varchar("ifsc", { length: 20 }),
     qrBlobPath: varchar("qr_blob_path", { length: 500 }),
     qrContentType: varchar("qr_content_type", { length: 120 }),
+    /** Payment method switches for Client App pay / proof flows. */
+    acceptOfflineUpi: boolean("accept_offline_upi").notNull().default(true),
+    acceptBankTransfer: boolean("accept_bank_transfer").notNull().default(true),
+    acceptOfficePayment: boolean("accept_office_payment").notNull().default(true),
+    /** Reserved for future online checkout; does not start a payment yet. */
+    acceptOnline: boolean("accept_online").notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -601,6 +607,8 @@ export const bills = mysqlTable(
     id: id(),
     tenantId: tenantId(),
     flatId: char("flat_id", { length: 36 }).notNull(),
+    /** Null = maintenance bill; set when issued for a fund collection. */
+    collectionId: char("collection_id", { length: 36 }),
     periodYm: varchar("period_ym", { length: 7 }).notNull(),
     amountPaise: int("amount_paise").notNull(),
     status: mysqlEnum("status", [
@@ -618,6 +626,7 @@ export const bills = mysqlTable(
   (t) => [
     index("bills_tenant_flat_idx").on(t.tenantId, t.flatId),
     index("bills_tenant_period_idx").on(t.tenantId, t.periodYm),
+    index("bills_tenant_collection_idx").on(t.tenantId, t.collectionId),
   ],
 );
 
@@ -652,12 +661,94 @@ export const payments = mysqlTable(
     proofBlobPath: varchar("proof_blob_path", { length: 500 }),
     proofContentType: varchar("proof_content_type", { length: 120 }),
     reviewNote: varchar("review_note", { length: 500 }),
+    /** Stable key for CSV re-import of past fund collections. */
+    importKey: varchar("import_key", { length: 200 }),
     ...timestamps,
   },
   (t) => [
     index("payments_tenant_flat_idx").on(t.tenantId, t.flatId),
     index("payments_tenant_bill_idx").on(t.tenantId, t.billId),
+    index("payments_tenant_import_key_idx").on(t.tenantId, t.importKey),
   ],
+);
+
+/** Named fund drive for an Indian financial year (fy_start_year = April start year). */
+export const fundCollections = mysqlTable(
+  "fund_collections",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    fyStartYear: int("fy_start_year").notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    notes: text("notes"),
+    perFlatPaise: int("per_flat_paise"),
+    targetPaise: int("target_paise"),
+    status: mysqlEnum("status", ["open", "closed"]).notNull().default("open"),
+    ...timestamps,
+  },
+  (t) => [index("fund_collections_tenant_fy_idx").on(t.tenantId, t.fyStartYear)],
+);
+
+export const fundReceipts = mysqlTable(
+  "fund_receipts",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    collectionId: char("collection_id", { length: 36 }).notNull(),
+    amountPaise: int("amount_paise").notNull(),
+    donorName: varchar("donor_name", { length: 200 }),
+    note: varchar("note", { length: 500 }),
+    receivedOn: date("received_on", { mode: "string" }).notNull(),
+    importKey: varchar("import_key", { length: 200 }),
+    ...timestamps,
+  },
+  (t) => [
+    index("fund_receipts_tenant_collection_idx").on(t.tenantId, t.collectionId),
+    index("fund_receipts_tenant_import_key_idx").on(t.tenantId, t.importKey),
+  ],
+);
+
+export const fundReductions = mysqlTable(
+  "fund_reductions",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    fyStartYear: int("fy_start_year").notNull(),
+    collectionId: char("collection_id", { length: 36 }),
+    kind: mysqlEnum("kind", [
+      "security",
+      "team_payment",
+      "amc",
+      "mandir_puja",
+      "pujari_salary",
+      "other",
+    ]).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    amountPaise: int("amount_paise").notNull(),
+    spentOn: date("spent_on", { mode: "string" }).notNull(),
+    note: varchar("note", { length: 500 }),
+    payeeUserId: char("payee_user_id", { length: 36 }),
+    payeeName: varchar("payee_name", { length: 200 }),
+    importKey: varchar("import_key", { length: 200 }),
+    ...timestamps,
+  },
+  (t) => [
+    index("fund_reductions_tenant_fy_idx").on(t.tenantId, t.fyStartYear),
+    index("fund_reductions_tenant_payee_idx").on(t.tenantId, t.payeeUserId),
+    index("fund_reductions_tenant_import_key_idx").on(t.tenantId, t.importKey),
+  ],
+);
+
+export const fundYears = mysqlTable(
+  "fund_years",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    fyStartYear: int("fy_start_year").notNull(),
+    openingBalancePaise: int("opening_balance_paise").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("fund_years_tenant_fy_uidx").on(t.tenantId, t.fyStartYear)],
 );
 
 export const notices = mysqlTable(

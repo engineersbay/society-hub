@@ -607,6 +607,10 @@ export type PaymentAccountDto = {
   accountNumber: string | null;
   ifsc: string | null;
   qrUrl: string | null;
+  acceptOfflineUpi: boolean;
+  acceptBankTransfer: boolean;
+  acceptOfficePayment: boolean;
+  acceptOnline: boolean;
 };
 
 export type PaymentDto = {
@@ -650,6 +654,9 @@ export type BillDto = {
   status: BillStatus;
   notes: string | null;
   createdAt: string;
+  /** Null for maintenance; set when the bill belongs to a fund collection. */
+  collectionId?: string | null;
+  collectionTitle?: string | null;
   /** Present on `GET /v1/bills/:id` — charge breakdown for this bill. */
   lineItems?: BillLineItemDto[];
   /** Present on `GET /v1/bills/:id` — payments linked to this bill. */
@@ -658,6 +665,167 @@ export type BillDto = {
   owner?: BillResidentDto | null;
   /** Present on `GET /v1/bills/:id` — other current occupants (excludes owner). */
   occupants?: BillResidentDto[];
+};
+
+export type FundChargeStatus = "unpaid" | "awaiting" | "received" | "rejected";
+
+export type FundReductionKind =
+  | "security"
+  | "team_payment"
+  | "amc"
+  | "mandir_puja"
+  | "pujari_salary"
+  | "other";
+
+export type FundCollectionStatus = "open" | "closed";
+
+export type FundCollectionCardDto = {
+  id: string;
+  title: string;
+  fyStartYear: number;
+  status: FundCollectionStatus;
+  perFlatPaise: number | null;
+  targetPaise: number | null;
+  issuedPaise: number;
+  collectedPaise: number;
+  awaitingPaise: number;
+  outstandingPaise: number;
+};
+
+export type FundInflowSliceDto = {
+  key: string;
+  label: string;
+  amountPaise: number;
+  targetPaise: number | null;
+};
+
+export type FundReductionSliceDto = {
+  kind: FundReductionKind | "other_title";
+  label: string;
+  amountPaise: number;
+};
+
+export type FundMonthPointDto = {
+  /** YYYY-MM within the FY (April–March). */
+  periodYm: string;
+  label: string;
+  receivedPaise: number;
+  reducedPaise: number;
+};
+
+export type FundReductionDto = {
+  id: string;
+  fyStartYear: number;
+  collectionId: string | null;
+  collectionTitle: string | null;
+  kind: FundReductionKind;
+  title: string;
+  amountPaise: number;
+  spentOn: string;
+  note: string | null;
+  payeeUserId: string | null;
+  payeeName: string | null;
+  createdAt: string;
+};
+
+export type FundReceiptDto = {
+  id: string;
+  collectionId: string;
+  amountPaise: number;
+  donorName: string | null;
+  note: string | null;
+  receivedOn: string;
+  createdAt: string;
+};
+
+export type FundChargeRowDto = {
+  billId: string;
+  flatId: string;
+  flatNumber: string;
+  wingName: string | null;
+  periodYm: string;
+  amountPaise: number;
+  status: FundChargeStatus;
+  pendingPaymentId: string | null;
+  collectionId: string | null;
+  collectionTitle: string | null;
+  residentName: string | null;
+  reviewNote: string | null;
+};
+
+export type FundSummaryDto = {
+  fyStartYear: number;
+  fyLabel: string;
+  openingBalancePaise: number;
+  maintenanceCollectedPaise: number;
+  collectionsCollectedPaise: number;
+  receiptsPaise: number;
+  collectedPaise: number;
+  awaitingPaise: number;
+  reductionsPaise: number;
+  closingBalancePaise: number;
+  collections: FundCollectionCardDto[];
+  inflows: FundInflowSliceDto[];
+  reductionsByKind: FundReductionSliceDto[];
+  months: FundMonthPointDto[];
+  yourDuesPaise: number;
+  paidToYouPaise: number;
+};
+
+export type FundReportDto = FundSummaryDto & {
+  reductions: FundReductionDto[];
+  flatAppendix: FundChargeRowDto[] | null;
+  yourCharges: FundChargeRowDto[];
+  paidToYou: FundReductionDto[];
+};
+
+export type FundCollectionDetailDto = {
+  id: string;
+  title: string;
+  notes: string | null;
+  fyStartYear: number;
+  status: FundCollectionStatus;
+  perFlatPaise: number | null;
+  targetPaise: number | null;
+  issuedPaise: number;
+  collectedPaise: number;
+  awaitingPaise: number;
+  outstandingPaise: number;
+  receipts: FundReceiptDto[];
+  reductions: FundReductionDto[];
+  /** Staff: all flats. Resident: only own flat when billed. */
+  charges: FundChargeRowDto[];
+};
+
+export type FundMaintenanceDto = {
+  fyStartYear: number;
+  billedPaise: number;
+  collectedPaise: number;
+  awaitingPaise: number;
+  outstandingPaise: number;
+  charges: FundChargeRowDto[];
+};
+
+export type FundImportRowDto = {
+  fy: number;
+  rowType: "collection" | "reduction";
+  wing: string;
+  flatNumber: string;
+  residentName: string;
+  phone: string;
+  kind: string;
+  title: string;
+  amountRupees: string;
+  date: string;
+  note: string;
+  payeeName: string;
+};
+
+export type FundImportResultDto = {
+  created: number;
+  updated: number;
+  skipped: number;
+  errors: Array<{ row: number; message: string }>;
 };
 
 export type ReceiptDto = {
@@ -1084,6 +1252,15 @@ export type DashboardStatsDto = {
   unreadNotifications: number;
   /** Society-wide occupancy roll-up; null in Resident mode. */
   occupancy: OccupancyStatsDto | null;
+  /** Current Indian FY fund snapshot (society-wide for both modes). */
+  fundFyStartYear: number;
+  fundFyLabel: string;
+  fundClosingBalancePaise: number;
+  fundCollectedPaise: number;
+  fundReductionsPaise: number;
+  fundAwaitingPaise: number;
+  fundYourDuesPaise: number;
+  fundPaidToYouPaise: number;
 };
 
 /** Staff checklist before sharing the Client App with a larger audience. */

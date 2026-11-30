@@ -26,6 +26,7 @@ const MODULES = [
   "complaints",
   "bills",
   "payments",
+  "funds",
   "notices",
   "visitors",
   "parking",
