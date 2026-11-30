@@ -895,7 +895,6 @@ function FlatRegistrySection({
                 parkingSlot={parkingSlot}
                 parkingSlotId={parkingSlotId}
                 flatId={resident.flat.id}
-                wing={resident.flat.wingName}
                 testIdPrefix="resident-flat"
                 onKindChange={(kind, slotNumber, slotId) => {
                   setParkingKind(kind);

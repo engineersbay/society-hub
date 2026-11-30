@@ -142,7 +142,8 @@ describe("Account parking pickable list", () => {
     cy.wait("@pickable");
     cy.get('[data-testid="account-parking"] option').then(($opts) => {
       const texts = [...$opts].map((o) => o.textContent ?? "");
-      expect(texts.some((t) => t.includes("Lot C · 304"))).to.eq(true);
+      // Wing-scoped Account menu shows numbers only (304), not "Lot A · …".
+      expect(texts.some((t) => t.trim() === "304" || t.includes("304"))).to.eq(true);
       expect(texts.some((t) => t.includes("Lot A ·"))).to.eq(false);
       expect(texts.some((t) => t.includes("assigned to"))).to.eq(false);
     });

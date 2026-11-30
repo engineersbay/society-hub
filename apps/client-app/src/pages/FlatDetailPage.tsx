@@ -552,7 +552,6 @@ function FlatOverviewSection({
               parkingSlot={parkingSlot}
               parkingSlotId={parkingSlotId}
               flatId={flat.id}
-              wing={flat.wingName}
               testIdPrefix="flat-edit"
               onKindChange={(kind, slotNumber, slotId) => {
                 setParkingKind(kind);
