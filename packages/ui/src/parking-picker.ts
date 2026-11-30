@@ -22,6 +22,70 @@ export function parkingSlotLabel(
     : `Lot ${slot.slotNumber}`;
 }
 
+/**
+ * Dropdown option text. When the list is already scoped to one wing, show only
+ * the number so the menu is shorter and easier to scan.
+ */
+export function parkingOptionLabel(
+  slot: Pick<ParkingRow, "kind" | "wing" | "slotNumber">,
+  opts?: { scopedWing?: string | null },
+): string {
+  const scoped = opts?.scopedWing?.trim().toUpperCase() || null;
+  if (
+    scoped &&
+    parkingKindOf(slot) === "puzzle" &&
+    (slot.wing ?? "").trim().toUpperCase() === scoped
+  ) {
+    return slot.slotNumber.trim();
+  }
+  return parkingSlotLabel(slot);
+}
+
+/** Group puzzle lots by wing (or by hundreds when already wing-scoped). */
+export function groupParkingOptions<T extends ParkingRow>(
+  slots: T[],
+  opts?: { scopedWing?: string | null },
+): { label: string; slots: T[] }[] {
+  const scoped = opts?.scopedWing?.trim().toUpperCase() || null;
+  if (slots.length === 0) return [];
+
+  if (scoped) {
+    const bands = new Map<string, T[]>();
+    for (const slot of slots) {
+      const n = Number.parseInt(slot.slotNumber.replace(/\D/g, ""), 10);
+      const band =
+        Number.isFinite(n) && n > 0
+          ? `${Math.floor(n / 100) * 100}s`
+          : "Other";
+      const list = bands.get(band) ?? [];
+      list.push(slot);
+      bands.set(band, list);
+    }
+    return [...bands.entries()]
+      .sort(([a], [b]) =>
+        a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }),
+      )
+      .map(([label, group]) => ({
+        label: `Wing ${scoped} · ${label}`,
+        slots: group,
+      }));
+  }
+
+  const byWing = new Map<string, T[]>();
+  for (const slot of slots) {
+    const key =
+      parkingKindOf(slot) === "puzzle"
+        ? `Wing ${(slot.wing ?? "—").trim() || "—"}`
+        : "Open lots";
+    const list = byWing.get(key) ?? [];
+    list.push(slot);
+    byWing.set(key, list);
+  }
+  return [...byWing.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }))
+    .map(([label, group]) => ({ label, slots: group }));
+}
+
 /** Parse stored labels like `C-304`, `C · 304`, `A 101`, or bare `304`. */
 export function parseStoredParkingLabel(raw: string | null | undefined): {
   wing: string | null;

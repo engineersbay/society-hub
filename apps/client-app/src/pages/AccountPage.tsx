@@ -775,8 +775,8 @@ export function AccountPage() {
               {flat && tab === "parking" && (
                 <>
                   <p className="sh-span-2 text-xs text-black/50">
-                    Choose a free lot in your wing (or Open). Staff can assign any lot from
-                    Admin → Parking.
+                    Pick a free lot in your wing (numbers only below). Switch to Open for
+                    open lots. Staff can assign wing A–D lots from Admin.
                   </p>
                   <AllottedParkingFields
                     parkings={parkings}
