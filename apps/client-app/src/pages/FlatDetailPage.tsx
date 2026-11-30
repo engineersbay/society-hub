@@ -25,6 +25,7 @@ import {
   flatLabel,
   occupancyBadgeClass,
   occupancyPeriod,
+  formatStoredParkingLabel,
   parkingKindOf,
   residentStatusBadgeClass,
   verificationBadgeClass,
@@ -493,7 +494,9 @@ function FlatOverviewSection({
             <ShDetailItem label="Wing">{flat.wingName ?? "—"}</ShDetailItem>
             <ShDetailItem label="Floor">{flat.floor ?? "—"}</ShDetailItem>
             <ShDetailItem label="Flat number">{flat.number}</ShDetailItem>
-            <ShDetailItem label="Parking">{flat.parkingSlot ?? "—"}</ShDetailItem>
+            <ShDetailItem label="Parking">
+              {formatStoredParkingLabel(flat.parkingSlot)}
+            </ShDetailItem>
             <ShDetailItem label="PNG gas">
               {flat.pngGasConnection ? "Taken" : "Not taken"}
             </ShDetailItem>

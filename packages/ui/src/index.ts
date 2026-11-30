@@ -88,6 +88,9 @@ export {
   parkingKindOf,
   parkingNumberHint,
   parkingSlotLabel,
+  formatStoredParkingLabel,
+  matchParkingRow,
+  parseStoredParkingLabel,
   parkingSlotsOfKind,
   preferredParkingKind,
 } from "./parking-picker";

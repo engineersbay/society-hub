@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   assignableParkingSlots,
   compareParkingSlots,
+  formatStoredParkingLabel,
+  matchParkingRow,
   parkingKindOf,
   parkingNumberHint,
   parkingSlotLabel,
@@ -40,9 +42,32 @@ describe("parking-picker", () => {
     expect(parkingKindOf({ kind: "" as "open" })).toBe("open");
   });
 
-  test("labels puzzle as wing · number", () => {
-    expect(parkingSlotLabel(puzzleTaken)).toBe("A · 101");
-    expect(parkingSlotLabel(openFree)).toBe("12");
+  test("labels puzzle as Lot wing · number (not a flat id)", () => {
+    expect(parkingSlotLabel(puzzleTaken)).toBe("Lot A · 101");
+    expect(parkingSlotLabel(openFree)).toBe("Lot 12");
+    expect(formatStoredParkingLabel("C-304")).toBe("Lot C · 304");
+    expect(formatStoredParkingLabel("12")).toBe("Lot 12");
+    expect(formatStoredParkingLabel(null)).toBe("—");
+  });
+
+  test("matches C-304 label and pending slot id to inventory rows", () => {
+    const c304 = {
+      id: "lot-304",
+      kind: "puzzle" as const,
+      wing: "C",
+      slotNumber: "304",
+      flatId: "flat-c",
+      flatNumber: "1302",
+    };
+    const rows = [puzzleTaken, openFree, c304];
+    expect(matchParkingRow(rows, { parkingSlot: "C-304" })?.id).toBe("lot-304");
+    expect(matchParkingRow(rows, { parkingSlot: "304", flatId: "flat-c" })?.id).toBe(
+      "lot-304",
+    );
+    expect(
+      matchParkingRow(rows, { parkingSlotId: "lot-304", parkingSlot: "304" })?.id,
+    ).toBe("lot-304");
+    expect(matchParkingRow(rows, { parkingSlot: "A-101" })?.id).toBe("puz-1");
   });
 
   test("hides lots already assigned to another flat", () => {

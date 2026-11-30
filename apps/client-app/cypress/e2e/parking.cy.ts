@@ -79,7 +79,7 @@ describe("Admin parking assign", () => {
     cy.wait("@parkings");
     cy.get('[data-testid="app-mode-resident"]').click();
     cy.wait("@mine");
-    cy.get('[data-testid="parking-mine-table"]').should("contain", "C · 102");
+    cy.get('[data-testid="parking-mine-table"]').should("contain", "Lot C · 102");
     cy.get('[data-testid="parking-assign-form"]').should("not.exist");
   });
 });
@@ -142,8 +142,8 @@ describe("Account parking pickable list", () => {
     cy.wait("@pickable");
     cy.get('[data-testid="account-parking"] option').then(($opts) => {
       const texts = [...$opts].map((o) => o.textContent ?? "");
-      expect(texts.some((t) => t.includes("C · 304"))).to.eq(true);
-      expect(texts.some((t) => t.includes("A ·"))).to.eq(false);
+      expect(texts.some((t) => t.includes("Lot C · 304"))).to.eq(true);
+      expect(texts.some((t) => t.includes("Lot A ·"))).to.eq(false);
       expect(texts.some((t) => t.includes("assigned to"))).to.eq(false);
     });
   });

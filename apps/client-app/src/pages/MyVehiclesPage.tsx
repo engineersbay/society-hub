@@ -202,7 +202,11 @@ export function MyVehiclesPage() {
           </button>
         )}
       </form>
-      {message && <p className="mt-3 text-sm text-[var(--leaf)]">{message}</p>}
+      {message && (
+        <p className="mt-3 text-sm text-[var(--success)]" data-testid="my-vehicles-message">
+          {message}
+        </p>
+      )}
       {error && <p className="mt-3 text-sm text-[var(--danger)]">{error}</p>}
     </div>
   );

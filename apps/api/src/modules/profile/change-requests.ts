@@ -591,12 +591,30 @@ export async function approveProfileChangeRequest(input: {
         ? { editUserId: String(proposed.userId ?? "") }
         : {}),
     });
+    const { syncFlatAgeCountsFromHousehold } = await import(
+      "../residents/household-consistency"
+    );
+    await syncFlatAgeCountsFromHousehold({
+      tenantId: input.tenantId,
+      flatId: row.flatId,
+      actorUserId: input.actorUserId,
+    });
   } else if (row.kind === "household_remove") {
     await removeResidentFromTenant({
       tenantId: input.tenantId,
       actorUserId: input.actorUserId,
       userId: String(proposed.userId ?? ""),
     });
+    if (row.flatId) {
+      const { syncFlatAgeCountsFromHousehold } = await import(
+        "../residents/household-consistency"
+      );
+      await syncFlatAgeCountsFromHousehold({
+        tenantId: input.tenantId,
+        flatId: row.flatId,
+        actorUserId: input.actorUserId,
+      });
+    }
   }
 
   await db
