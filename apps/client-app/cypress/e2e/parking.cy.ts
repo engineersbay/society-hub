@@ -85,7 +85,7 @@ describe("Admin parking assign", () => {
 });
 
 describe("Account parking pickable list", () => {
-  it("does not list every society lot — only wing-scoped pickable options", () => {
+  it("lists free lots from every parking wing (not only the flat building wing)", () => {
     cy.loginAsResident();
     cy.intercept("GET", "**/v1/profile", {
       statusCode: 200,
@@ -93,7 +93,7 @@ describe("Account parking pickable list", () => {
         userId: "u1",
         emergencyContact: null,
         vehicleNumber: null,
-        societyName: "Keshav Heights",
+        societyName: "Demo Society",
         flat: {
           id: "flat-c",
           number: "1301",
@@ -125,10 +125,18 @@ describe("Account parking pickable list", () => {
           flatNumber: null,
         },
         {
-          id: "c102",
+          id: "a102",
           kind: "puzzle",
-          wing: "C",
+          wing: "A",
           slotNumber: "102",
+          flatId: null,
+          flatNumber: null,
+        },
+        {
+          id: "b201",
+          kind: "puzzle",
+          wing: "B",
+          slotNumber: "201",
           flatId: null,
           flatNumber: null,
         },
@@ -137,15 +145,22 @@ describe("Account parking pickable list", () => {
 
     cy.visit("/account");
     cy.wait("@profile");
+    cy.get('[data-testid="account-wing-name"]').should("contain", "C");
+    cy.contains("Flat wing").should("exist");
+    cy.contains("Parking lot").should("exist");
     cy.get('[data-testid="account-section-tab-household"]').click();
     cy.get('[data-testid="account-tab-parking"]').click();
     cy.wait("@pickable");
     cy.get('[data-testid="account-parking"] option').then(($opts) => {
       const texts = [...$opts].map((o) => o.textContent ?? "");
-      // Wing-scoped Account menu shows numbers only (304), not "Lot A · …".
-      expect(texts.some((t) => t.trim() === "304" || t.includes("304"))).to.eq(true);
-      expect(texts.some((t) => t.includes("Lot A ·"))).to.eq(false);
+      expect(texts.some((t) => t.includes("304"))).to.eq(true);
+      expect(texts.some((t) => t.includes("Lot A"))).to.eq(true);
+      expect(texts.some((t) => t.includes("Lot B"))).to.eq(true);
       expect(texts.some((t) => t.includes("assigned to"))).to.eq(false);
     });
+    cy.get('[data-testid="account-parking-hint"]').should(
+      "contain",
+      "Parking wing is not the same as flat wing",
+    );
   });
 });

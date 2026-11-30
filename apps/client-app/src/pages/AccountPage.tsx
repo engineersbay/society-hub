@@ -507,7 +507,7 @@ export function AccountPage() {
                 </div>
                 <div>
                   <dt className="text-[10px] font-semibold uppercase tracking-wide text-black/40">
-                    Wing
+                    Flat wing
                   </dt>
                   <dd className="font-medium" data-testid="account-wing-name">
                     {flat.wingName ?? "—"}
@@ -523,7 +523,7 @@ export function AccountPage() {
                 </div>
                 <div>
                   <dt className="text-[10px] font-semibold uppercase tracking-wide text-black/40">
-                    Parking
+                    Parking lot
                   </dt>
                   <dd className="font-medium" data-testid="account-parking">
                     {formatStoredParkingLabel(flat.parkingSlot)}
@@ -775,8 +775,8 @@ export function AccountPage() {
               {flat && tab === "parking" && (
                 <>
                   <p className="sh-span-2 text-xs text-black/50">
-                    Pick a free lot in your wing (numbers only below). Switch to Open for
-                    open lots. Staff can assign wing A–D lots from Admin.
+                    Parking wings (A–D) are separate from your flat wing. Pick any free
+                    puzzle or open lot; lots are grouped by parking wing.
                   </p>
                   <AllottedParkingFields
                     parkings={parkings}
@@ -784,7 +784,6 @@ export function AccountPage() {
                     parkingSlot={parkingSlot}
                     parkingSlotId={parkingSlotId}
                     flatId={flat.id}
-                    wing={flat.wingName}
                     showOtherAssigned={false}
                     testIdPrefix="account"
                     onKindChange={(kind, slotNumber, slotId) => {
