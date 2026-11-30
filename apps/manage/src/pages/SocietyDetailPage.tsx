@@ -21,6 +21,7 @@ const CONTROL_MODULES = [
   "complaints",
   "bills",
   "payments",
+  "funds",
   "notices",
   "visitors",
   "parking",

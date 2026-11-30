@@ -1,0 +1,418 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type {
+  FundCollectionDetailDto,
+  FundImportResultDto,
+  FundReportDto,
+  FundSummaryDto,
+  FlatDto,
+  DashboardStatsDto,
+} from "@society-hub/types";
+import { createApp } from "./app";
+import { db } from "./db/client";
+import { fundCollections, societies, userRoles, users } from "./db/schema";
+import { and, eq } from "drizzle-orm";
+import { currentFyStartYear } from "./modules/funds/fy";
+
+let base = "";
+let server: ReturnType<ReturnType<typeof createApp>["listen"]> | null = null;
+
+async function otpLogin(phone: string) {
+  await fetch(`${base}/v1/auth/otp/request`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone }),
+  });
+  const verify = await fetch(`${base}/v1/auth/otp/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone, code: "123456" }),
+  });
+  expect(verify.status).toBe(200);
+  return (await verify.json()) as {
+    user: { id: string; role: string; tenantId: string; flatId: string | null };
+    tokens: { accessToken: string };
+  };
+}
+
+describe("society funds", () => {
+  beforeAll(() => {
+    if (process.env.API_URL) {
+      base = process.env.API_URL;
+      return;
+    }
+    const app = createApp().listen(0);
+    server = app;
+    const port = app.server?.port;
+    if (!port) throw new Error("Failed to bind in-process API");
+    base = `http://127.0.0.1:${port}`;
+  });
+
+  afterAll(() => {
+    server?.stop(true);
+    server = null;
+  });
+
+  test("collection issue, proof awaiting, approve counts; other reduction; CSV; RBAC", async () => {
+    const admin = await otpLogin("9999999999");
+    const resident = await otpLogin("8888888888");
+    const aAuth = {
+      Authorization: `Bearer ${admin.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const rAuth = {
+      Authorization: `Bearer ${resident.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const fy = currentFyStartYear();
+    const title = `Sports ${Date.now()}`;
+
+    const created = await fetch(`${base}/v1/funds/collections`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        fy,
+        title,
+        perFlatPaise: 10000,
+        notes: "Test sports",
+      }),
+    });
+    expect(created.status).toBe(200);
+    const collection = (await created.json()) as FundCollectionDetailDto;
+    expect(collection.title).toBe(title);
+    expect(collection.status).toBe("open");
+
+    const flatsRes = await fetch(`${base}/v1/admin/flats`, {
+      headers: aAuth,
+    });
+    expect(flatsRes.status).toBe(200);
+    const flatList = (await flatsRes.json()) as FlatDto[];
+    expect(flatList.length).toBeGreaterThan(0);
+    const flatId = flatList[0]!.id;
+
+    const issued = await fetch(`${base}/v1/funds/collections/${collection.id}/issue`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({ flatIds: [flatId] }),
+    });
+    expect(issued.status).toBe(200);
+    expect(await issued.json()).toMatchObject({ created: 1, skipped: 0 });
+
+    const issuedAgain = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/issue`,
+      {
+        method: "POST",
+        headers: aAuth,
+        body: JSON.stringify({ flatIds: [flatId] }),
+      },
+    );
+    expect(issuedAgain.status).toBe(200);
+    expect(await issuedAgain.json()).toMatchObject({ created: 0, skipped: 1 });
+
+    const detailBefore = (await (
+      await fetch(`${base}/v1/funds/collections/${collection.id}`, {
+        headers: aAuth,
+      })
+    ).json()) as FundCollectionDetailDto;
+    const charge = detailBefore.charges.find((c) => c.flatId === flatId);
+    expect(charge).toBeTruthy();
+    expect(charge!.status).toBe("unpaid");
+
+    // Staff office payment → received immediately
+    const recorded = await fetch(`${base}/v1/payments`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        billId: charge!.billId,
+        flatId,
+        amountPaise: 10000,
+        method: "cash",
+      }),
+    });
+    expect(recorded.status).toBe(200);
+
+    const summary = (await (
+      await fetch(`${base}/v1/funds/summary?fy=${fy}`, { headers: aAuth })
+    ).json()) as FundSummaryDto;
+    expect(summary.collections.some((c) => c.id === collection.id)).toBe(true);
+    const card = summary.collections.find((c) => c.id === collection.id)!;
+    expect(card.collectedPaise).toBeGreaterThanOrEqual(10000);
+
+    // Other reduction
+    const reduction = await fetch(`${base}/v1/funds/reductions`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        fy,
+        kind: "other",
+        title: "Tube light",
+        amountPaise: 25000,
+        spentOn: `${fy}-05-10`,
+      }),
+    });
+    expect(reduction.status).toBe(200);
+    const redBody = (await reduction.json()) as { title: string; kind: string };
+    expect(redBody).toMatchObject({ title: "Tube light", kind: "other" });
+
+    const afterRed = (await (
+      await fetch(`${base}/v1/funds/summary?fy=${fy}`, { headers: aAuth })
+    ).json()) as FundSummaryDto;
+    expect(
+      afterRed.reductionsByKind.some(
+        (r) => r.label === "Tube light" && r.amountPaise >= 25000,
+      ),
+    ).toBe(true);
+
+    // Resident cannot start collection
+    const residentCreate = await fetch(`${base}/v1/funds/collections`, {
+      method: "POST",
+      headers: rAuth,
+      body: JSON.stringify({ fy, title: "Nope", perFlatPaise: 100 }),
+    });
+    expect(residentCreate.status).toBe(403);
+
+    // Resident report has same totals, no flat appendix
+    const residentReport = (await (
+      await fetch(`${base}/v1/funds/report?fy=${fy}`, { headers: rAuth })
+    ).json()) as FundReportDto;
+    expect(residentReport.closingBalancePaise).toBe(afterRed.closingBalancePaise);
+    expect(residentReport.flatAppendix).toBeNull();
+
+    const staffReport = (await (
+      await fetch(`${base}/v1/funds/report?fy=${fy}`, { headers: aAuth })
+    ).json()) as FundReportDto;
+    expect(staffReport.flatAppendix).not.toBeNull();
+
+    // CSV template + import reduction
+    const template = await fetch(`${base}/v1/funds/import/template?fy=${fy}`, {
+      headers: aAuth,
+    });
+    expect(template.status).toBe(200);
+    const csv = await template.text();
+    expect(csv).toContain("residentName");
+    expect(csv).toContain("flatNumber");
+
+    const amcTitle = `Lift AMC ${Date.now()}`;
+    const amcDate = `${fy}-07-15`;
+    const importRes = await fetch(`${base}/v1/funds/import`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        rows: [
+          {
+            fy,
+            rowType: "reduction",
+            wing: "",
+            flatNumber: "",
+            residentName: "",
+            phone: "",
+            kind: "amc",
+            title: amcTitle,
+            amountRupees: "1500",
+            date: amcDate,
+            note: "",
+            payeeName: "",
+          },
+        ],
+      }),
+    });
+    expect(importRes.status).toBe(200);
+    const importBody = (await importRes.json()) as FundImportResultDto;
+    expect(importBody.created).toBe(1);
+
+    const importAgain = await fetch(`${base}/v1/funds/import`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        rows: [
+          {
+            fy,
+            rowType: "reduction",
+            wing: "",
+            flatNumber: "",
+            residentName: "",
+            phone: "",
+            kind: "amc",
+            title: amcTitle,
+            amountRupees: "1800",
+            date: amcDate,
+            note: "",
+            payeeName: "",
+          },
+        ],
+      }),
+    });
+    expect(importAgain.status).toBe(200);
+    expect(((await importAgain.json()) as FundImportResultDto).updated).toBe(1);
+
+    // Dashboard includes fund fields
+    const stats = (await (
+      await fetch(`${base}/v1/dashboard/stats`, { headers: aAuth })
+    ).json()) as DashboardStatsDto;
+    expect(typeof stats.fundClosingBalancePaise).toBe("number");
+    expect(stats.fundFyLabel).toContain("FY");
+
+    // Cross-tenant collection → 404
+    const otherTenant = crypto.randomUUID();
+    await db.insert(societies).values({
+      id: otherTenant,
+      name: `Other Fund Soc ${Date.now()}`,
+    });
+    const otherCollection = crypto.randomUUID();
+    await db.insert(fundCollections).values({
+      id: otherCollection,
+      tenantId: otherTenant,
+      fyStartYear: fy,
+      title: "Foreign",
+      status: "open",
+    });
+    const cross = await fetch(`${base}/v1/funds/collections/${otherCollection}`, {
+      headers: aAuth,
+    });
+    expect(cross.status).toBe(404);
+
+    await db
+      .update(fundCollections)
+      .set({ isDeleted: true })
+      .where(eq(fundCollections.id, otherCollection));
+    await db
+      .update(societies)
+      .set({ isDeleted: true })
+      .where(eq(societies.id, otherTenant));
+  });
+
+  test("security cannot record reductions; payee sees mine list", async () => {
+    const admin = await otpLogin("9999999999");
+    const aAuth = {
+      Authorization: `Bearer ${admin.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const fy = currentFyStartYear();
+
+    // Ensure a security user exists in the same tenant
+    const securityPhone = "9777777777";
+    let securityUserId: string;
+    const [existing] = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.phone, securityPhone), eq(users.isDeleted, false)))
+      .limit(1);
+    if (existing) {
+      securityUserId = existing.id;
+    } else {
+      securityUserId = crypto.randomUUID();
+      await db.insert(users).values({
+        id: securityUserId,
+        phone: securityPhone,
+        name: "Gate Guard",
+      });
+    }
+    const [role] = await db
+      .select()
+      .from(userRoles)
+      .where(
+        and(
+          eq(userRoles.userId, securityUserId),
+          eq(userRoles.tenantId, admin.user.tenantId),
+          eq(userRoles.role, "security"),
+          eq(userRoles.isDeleted, false),
+        ),
+      )
+      .limit(1);
+    if (!role) {
+      await db.insert(userRoles).values({
+        id: crypto.randomUUID(),
+        userId: securityUserId,
+        tenantId: admin.user.tenantId,
+        role: "security",
+      });
+    }
+
+    const recorded = await fetch(`${base}/v1/funds/reductions`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        fy,
+        kind: "security",
+        amountPaise: 50000,
+        spentOn: `${fy}-06-01`,
+        payeeUserId: securityUserId,
+        payeeName: "Gate Guard",
+      }),
+    });
+    expect(recorded.status).toBe(200);
+
+    const security = await otpLogin(securityPhone);
+    const sAuth = {
+      Authorization: `Bearer ${security.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const mine = await fetch(`${base}/v1/funds/reductions/mine?fy=${fy}`, {
+      headers: sAuth,
+    });
+    expect(mine.status).toBe(200);
+    const mineBody = (await mine.json()) as Array<{ payeeUserId: string | null }>;
+    expect(mineBody.some((r) => r.payeeUserId === securityUserId)).toBe(true);
+
+    const denied = await fetch(`${base}/v1/funds/reductions`, {
+      method: "POST",
+      headers: sAuth,
+      body: JSON.stringify({
+        fy,
+        kind: "other",
+        title: "Should fail",
+        amountPaise: 100,
+        spentOn: `${fy}-06-02`,
+      }),
+    });
+    expect(denied.status).toBe(403);
+  });
+
+  test("offline proof blocked when both offline methods are off", async () => {
+    const admin = await otpLogin("9999999999");
+    const resident = await otpLogin("8888888888");
+    const aAuth = {
+      Authorization: `Bearer ${admin.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+
+    await fetch(`${base}/v1/payments/account`, {
+      method: "PATCH",
+      headers: aAuth,
+      body: JSON.stringify({
+        acceptOfflineUpi: false,
+        acceptBankTransfer: false,
+        acceptOnline: true,
+      }),
+    });
+
+    const bills = await fetch(`${base}/v1/bills/mine`, {
+      headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
+    });
+    const billList = (await bills.json()) as Array<{ id: string; status: string }>;
+    const unpaid = billList.find((b) => b.status === "issued");
+    if (unpaid) {
+      const form = new FormData();
+      form.append("billId", unpaid.id);
+      form.append("file", new File([new Uint8Array([1, 2, 3])], "x.png", { type: "image/png" }));
+      const proof = await fetch(`${base}/v1/payments/offline`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
+        body: form,
+      });
+      expect(proof.status).toBe(400);
+      const body = (await proof.json()) as { code: string };
+      expect(body.code).toBe("offline_disabled");
+    }
+
+    // Restore defaults
+    await fetch(`${base}/v1/payments/account`, {
+      method: "PATCH",
+      headers: aAuth,
+      body: JSON.stringify({
+        acceptOfflineUpi: true,
+        acceptBankTransfer: true,
+        acceptOnline: false,
+      }),
+    });
+  });
+});

@@ -6,6 +6,7 @@ import { auditLogs, societies, users } from "../db/schema";
 export const ActivityType = {
   USER_PASSWORD_LOGIN: "user.password_login",
   USER_OTP_LOGIN: "user.otp_login",
+  USER_OTP_ISSUED: "user.otp_issued",
   USER_PIN_LOGIN: "user.pin_login",
   USER_GOOGLE_LOGIN: "user.google_login",
   SOCIETY_CREATED: "society.created",
@@ -53,6 +54,15 @@ export const ActivityType = {
   TEAM_MEMBER_REMOVED: "team.member_removed",
   ROLE_CHANGED: "role.changed",
   VEHICLE_LOOKUP: "vehicle.lookup",
+
+  FUND_COLLECTION_CREATED: "fund.collection_created",
+  FUND_BILLS_ISSUED: "fund.bills_issued",
+  FUND_RECEIPT_RECORDED: "fund.receipt_recorded",
+  FUND_REDUCTION_RECORDED: "fund.reduction_recorded",
+  FUND_REDUCTION_VOIDED: "fund.reduction_voided",
+  FUND_COLLECTION_CLOSED: "fund.collection_closed",
+  FUND_OPENING_BALANCE_SET: "fund.opening_balance_set",
+  FUND_IMPORTED: "fund.imported",
 } as const;
 
 /** Entity types used by resident-management audit rows. */

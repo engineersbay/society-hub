@@ -44,6 +44,7 @@ export const publicSocietyOnboardingRoutes = new Elysia({
             "complaints",
             "bills",
             "payments",
+            "funds",
             "notices",
             "visitors",
             "parking",

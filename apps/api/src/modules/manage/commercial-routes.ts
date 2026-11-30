@@ -45,6 +45,7 @@ const DEFAULT_MODULES = [
   "complaints",
   "bills",
   "payments",
+  "funds",
   "notices",
   "visitors",
   "parking",

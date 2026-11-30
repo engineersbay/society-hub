@@ -7,6 +7,8 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { ComplaintsPage } from "./pages/ComplaintsPage";
 import { BillsPage } from "./pages/BillsPage";
 import { PaymentsPage } from "./pages/PaymentsPage";
+import { FundsPage } from "./pages/FundsPage";
+import { FundReportPage } from "./pages/FundReportPage";
 import { NoticesPage } from "./pages/NoticesPage";
 import { LegalPage } from "./pages/LegalPage";
 import { TeamPage } from "./pages/TeamPage";
@@ -30,6 +32,8 @@ describe("web smoke unit", () => {
       ComplaintsPage,
       BillsPage,
       PaymentsPage,
+      FundsPage,
+      FundReportPage,
       NoticesPage,
       LegalPage,
       TeamPage,

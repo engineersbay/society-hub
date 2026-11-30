@@ -873,19 +873,36 @@ function ResidentBillsView() {
                 )}
                 {showPay && open && !pending && (
                   <div className="space-y-3 border-t border-[var(--sand)] pt-3" data-testid="bills-offline-pay">
-                    {account?.upiId || account?.accountName || account?.qrUrl ? (
+                    {account &&
+                    ((account.acceptOfflineUpi !== false &&
+                      (account.upiId || account.qrUrl)) ||
+                      (account.acceptBankTransfer !== false &&
+                        account.accountNumber)) ? (
                       <div className="text-sm">
                         <p className="font-medium">Pay to the society account</p>
-                        {account.upiId && <p>UPI: {account.upiId}</p>}
-                        {account.accountName && <p>Name: {account.accountName}</p>}
-                        {account.accountNumber && <p>Account: {account.accountNumber}</p>}
-                        {account.ifsc && <p>IFSC: {account.ifsc}</p>}
-                        {account.qrUrl && (
+                        {account.acceptOfflineUpi !== false && account.upiId && (
+                          <p>UPI: {account.upiId}</p>
+                        )}
+                        {account.acceptBankTransfer !== false && account.accountName && (
+                          <p>Name: {account.accountName}</p>
+                        )}
+                        {account.acceptBankTransfer !== false && account.accountNumber && (
+                          <p>Account: {account.accountNumber}</p>
+                        )}
+                        {account.acceptBankTransfer !== false && account.ifsc && (
+                          <p>IFSC: {account.ifsc}</p>
+                        )}
+                        {account.acceptOfflineUpi !== false && account.qrUrl && (
                           <img
                             alt="Society UPI QR"
                             className="mt-2 h-40 w-40 rounded-lg border border-[var(--sand)] object-contain bg-white"
                             src={`${account.qrUrl}?access_token=${accessToken()}`}
                           />
+                        )}
+                        {account.acceptOnline && (
+                          <p className="mt-1 text-xs text-black/45">
+                            Online payment is not available yet.
+                          </p>
                         )}
                       </div>
                     ) : (
@@ -893,6 +910,10 @@ function ResidentBillsView() {
                         Society has not published UPI / QR details yet. Ask the office, then upload your screenshot here.
                       </p>
                     )}
+                    {account &&
+                    (account.acceptOfflineUpi !== false ||
+                      account.acceptBankTransfer !== false) ? (
+                      <>
                     <div>
                       <label className="label" htmlFor={`proof-${b.id}`}>
                         Payment screenshot
@@ -915,6 +936,12 @@ function ResidentBillsView() {
                     >
                       {paying === b.id ? "Submitting…" : "Submit for review"}
                     </button>
+                      </>
+                    ) : (
+                      <p className="text-sm text-[var(--alert)]">
+                        Offline proof upload is turned off for this society.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

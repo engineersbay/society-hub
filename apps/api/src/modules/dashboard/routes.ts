@@ -13,6 +13,8 @@ import {
 import { occupancyStats } from "../residents/repository";
 import { listActiveFlatIdsForUser } from "../complaints/flat-access";
 import { getPilotReadiness } from "./pilot-readiness";
+import { currentFyStartYear } from "../funds/fy";
+import { buildFundSummary } from "../funds/service";
 
 export const dashboardRoutes = new Elysia({ prefix: "/v1/dashboard" })
   .use(authPlugin)
@@ -116,6 +118,12 @@ export const dashboardRoutes = new Elysia({ prefix: "/v1/dashboard" })
         ),
       );
 
+    const fy = currentFyStartYear();
+    const fund = await buildFundSummary(claims.tenantId, fy, {
+      flatId: claims.flatId,
+      userId: claims.sub,
+    });
+
     const stats: DashboardStatsDto = {
       openComplaints: Number(openRow?.total ?? 0),
       totalComplaints: Number(totalRow?.total ?? 0),
@@ -125,6 +133,14 @@ export const dashboardRoutes = new Elysia({ prefix: "/v1/dashboard" })
       unreadNotifications: Number(unreadRow?.total ?? 0),
       // Occupancy is a society-wide fact; Resident mode has no use for it.
       occupancy: societyWide ? await occupancyStats(claims.tenantId) : null,
+      fundFyStartYear: fund.fyStartYear,
+      fundFyLabel: fund.fyLabel,
+      fundClosingBalancePaise: fund.closingBalancePaise,
+      fundCollectedPaise: fund.collectedPaise,
+      fundReductionsPaise: fund.reductionsPaise,
+      fundAwaitingPaise: fund.awaitingPaise,
+      fundYourDuesPaise: fund.yourDuesPaise,
+      fundPaidToYouPaise: fund.paidToYouPaise,
     };
     return stats;
   });

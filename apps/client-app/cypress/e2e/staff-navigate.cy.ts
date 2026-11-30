@@ -24,6 +24,75 @@ describe("Client App staff (Admin mode) navigation", () => {
         upcomingBookings: 1,
         publishedNotices: 3,
         unreadNotifications: 4,
+        occupancy: null,
+        fundFyStartYear: 2025,
+        fundFyLabel: "FY 2025–26",
+        fundClosingBalancePaise: 400000,
+        fundCollectedPaise: 500000,
+        fundReductionsPaise: 100000,
+        fundAwaitingPaise: 25000,
+        fundYourDuesPaise: 0,
+        fundPaidToYouPaise: 0,
+      },
+    });
+    cy.intercept("GET", "**/v1/funds/summary*", {
+      statusCode: 200,
+      body: {
+        fyStartYear: 2025,
+        fyLabel: "FY 2025–26",
+        openingBalancePaise: 0,
+        maintenanceCollectedPaise: 0,
+        collectionsCollectedPaise: 0,
+        receiptsPaise: 0,
+        collectedPaise: 500000,
+        awaitingPaise: 25000,
+        reductionsPaise: 100000,
+        closingBalancePaise: 400000,
+        collections: [],
+        inflows: [{ key: "maintenance", label: "Maintenance", amountPaise: 500000, targetPaise: null }],
+        reductionsByKind: [],
+        months: Array.from({ length: 12 }, (_, i) => ({
+          periodYm: `2025-${String(((i + 3) % 12) + 1).padStart(2, "0")}`,
+          label: ["Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec","Jan","Feb","Mar"][i],
+          receivedPaise: 0,
+          reducedPaise: 0,
+        })),
+        yourDuesPaise: 0,
+        paidToYouPaise: 0,
+      },
+    });
+    cy.intercept("GET", "**/v1/funds/reductions/mine*", {
+      statusCode: 200,
+      body: [],
+    });
+    cy.intercept("GET", "**/v1/funds/report*", {
+      statusCode: 200,
+      body: {
+        fyStartYear: 2025,
+        fyLabel: "FY 2025–26",
+        openingBalancePaise: 0,
+        maintenanceCollectedPaise: 0,
+        collectionsCollectedPaise: 0,
+        receiptsPaise: 0,
+        collectedPaise: 500000,
+        awaitingPaise: 25000,
+        reductionsPaise: 100000,
+        closingBalancePaise: 400000,
+        collections: [],
+        inflows: [{ key: "maintenance", label: "Maintenance", amountPaise: 500000, targetPaise: null }],
+        reductionsByKind: [{ kind: "other_title", label: "Tube light", amountPaise: 100000 }],
+        months: Array.from({ length: 12 }, (_, i) => ({
+          periodYm: `2025-${String(((i + 3) % 12) + 1).padStart(2, "0")}`,
+          label: ["Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec","Jan","Feb","Mar"][i],
+          receivedPaise: 0,
+          reducedPaise: 0,
+        })),
+        yourDuesPaise: 0,
+        paidToYouPaise: 0,
+        reductions: [],
+        flatAppendix: [],
+        yourCharges: [],
+        paidToYou: [],
       },
     });
   });
@@ -49,6 +118,26 @@ describe("Client App staff (Admin mode) navigation", () => {
     cy.get('[data-testid="bills-generate-reason"]').should("exist");
     cy.get('[data-testid="bills-generate-close"]').click();
     cy.get('[data-testid="bills-generate-form"]').should("not.exist");
+
+    cy.get('nav a[href="/funds"]').scrollIntoView().click({ force: true });
+    cy.url().should("include", "/funds");
+    cy.get('[data-testid="funds-start-collection"]').should("be.visible").click();
+    cy.get('[data-testid="funds-start-form"]').should("be.visible");
+    cy.contains("button", "Cancel").click();
+    cy.get('[data-testid="funds-add-reduction"]').click();
+    cy.get('[data-testid="funds-reduction-kind"]').select("other");
+    cy.get('[data-testid="funds-reduction-other-title"]').should("be.visible");
+    cy.contains("button", "Cancel").click();
+  });
+
+  it("shows the FY fund strip on the dashboard and opens the report", () => {
+    cy.visit("/dashboard");
+    cy.get('[data-testid="dashboard-fund-strip"]').should("be.visible");
+    cy.contains("This financial year").should("be.visible");
+    cy.contains("a", "Financial year report").click();
+    cy.url().should("include", "/funds/report");
+    cy.get('[data-testid="funds-report"]').should("be.visible");
+    cy.get('[data-testid="funds-print-report"]').should("be.visible");
   });
 
   it("opens bill detail from the staff list", () => {

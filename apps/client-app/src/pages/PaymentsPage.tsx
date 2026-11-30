@@ -36,7 +36,12 @@ function paymentStatusClass(status: string) {
 
 function accountIsReady(account: PaymentAccountDto | null) {
   if (!account) return false;
-  return Boolean(account.upiId?.trim() || account.qrUrl || account.accountNumber?.trim());
+  const upiOk =
+    account.acceptOfflineUpi !== false &&
+    Boolean(account.upiId?.trim() || account.qrUrl);
+  const bankOk =
+    account.acceptBankTransfer !== false && Boolean(account.accountNumber?.trim());
+  return upiOk || bankOk;
 }
 
 function AccountPreview({ account }: { account: PaymentAccountDto }) {
