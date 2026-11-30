@@ -375,44 +375,48 @@ describe("society funds", () => {
       "Content-Type": "application/json",
     };
 
-    await fetch(`${base}/v1/payments/account`, {
-      method: "PATCH",
-      headers: aAuth,
-      body: JSON.stringify({
-        acceptOfflineUpi: false,
-        acceptBankTransfer: false,
-        acceptOnline: true,
-      }),
-    });
-
-    const bills = await fetch(`${base}/v1/bills/mine`, {
-      headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
-    });
-    const billList = (await bills.json()) as Array<{ id: string; status: string }>;
-    const unpaid = billList.find((b) => b.status === "issued");
-    if (unpaid) {
-      const form = new FormData();
-      form.append("billId", unpaid.id);
-      form.append("file", new File([new Uint8Array([1, 2, 3])], "x.png", { type: "image/png" }));
-      const proof = await fetch(`${base}/v1/payments/offline`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
-        body: form,
+    try {
+      await fetch(`${base}/v1/payments/account`, {
+        method: "PATCH",
+        headers: aAuth,
+        body: JSON.stringify({
+          acceptOfflineUpi: false,
+          acceptBankTransfer: false,
+          acceptOnline: true,
+        }),
       });
-      expect(proof.status).toBe(400);
-      const body = (await proof.json()) as { code: string };
-      expect(body.code).toBe("offline_disabled");
-    }
 
-    // Restore defaults
-    await fetch(`${base}/v1/payments/account`, {
-      method: "PATCH",
-      headers: aAuth,
-      body: JSON.stringify({
-        acceptOfflineUpi: true,
-        acceptBankTransfer: true,
-        acceptOnline: false,
-      }),
-    });
+      const bills = await fetch(`${base}/v1/bills/mine`, {
+        headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
+      });
+      const billList = (await bills.json()) as Array<{ id: string; status: string }>;
+      const unpaid = billList.find((b) => b.status === "issued");
+      if (unpaid) {
+        const form = new FormData();
+        form.append("billId", unpaid.id);
+        form.append(
+          "file",
+          new File([new Uint8Array([1, 2, 3])], "x.png", { type: "image/png" }),
+        );
+        const proof = await fetch(`${base}/v1/payments/offline`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
+          body: form,
+        });
+        expect(proof.status).toBe(400);
+        const body = (await proof.json()) as { code: string };
+        expect(body.code).toBe("offline_disabled");
+      }
+    } finally {
+      await fetch(`${base}/v1/payments/account`, {
+        method: "PATCH",
+        headers: aAuth,
+        body: JSON.stringify({
+          acceptOfflineUpi: true,
+          acceptBankTransfer: true,
+          acceptOnline: false,
+        }),
+      });
+    }
   });
 });

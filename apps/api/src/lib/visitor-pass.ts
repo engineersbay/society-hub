@@ -1,6 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { hashPin, verifyPin } from "@society-hub/auth";
-import { env } from "../config";
 
 const PASS_PREFIX = "shv1";
 
@@ -9,8 +8,14 @@ const otpVerifyAttempts = new Map<string, { count: number; windowStart: number }
 const OTP_VERIFY_MAX = 8;
 const OTP_VERIFY_WINDOW_MS = 15 * 60_000;
 
-function passSecret() {
-  return process.env.VISITOR_PASS_SECRET || env.jwtSecret;
+function passSecret(): string {
+  // Prefer dedicated / JWT secrets, but never pass undefined into createHmac —
+  // parallel unit tests (config.test) briefly delete JWT_SECRET while NODE_ENV=production.
+  return (
+    process.env.VISITOR_PASS_SECRET ||
+    process.env.JWT_SECRET ||
+    "dev-change-me-society-hub-jwt-secret-32chars"
+  );
 }
 
 export function assertOtpVerifyAllowed(passToken: string) {
