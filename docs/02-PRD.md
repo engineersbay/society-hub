@@ -269,11 +269,25 @@ Staff attendance, CCTV requests, advanced vendor procurement, marketplace, AI as
 ### 7.8 Payments (offline first; Razorpay later)
 
 - FR-PAY-1: Society Admin/Treasurer publishes **offline pay details**: UPI ID, optional account name / number / IFSC, optional QR image. Residents see these when paying a bill.
+- FR-PAY-1b: Society payment **method settings**: offline UPI/QR, bank transfer, and office payment default on; **online** (future UPI app / card / netbanking) is a saved switch that does not start checkout yet. Residents only see enabled methods. Proof upload is blocked when both offline UPI and bank transfer are off.
 - FR-PAY-2: Resident pays **outside the app** (UPI/QR/bank), then uploads a **screenshot** against an unpaid bill. Payment stays `pending` until staff review. Bill is not marked paid yet.
 - FR-PAY-3: Admin/Treasurer reviews the screenshot, then **acknowledges** (credit: payment `success`, bill `paid`, receipt issued) or **rejects** (payment `failed`, bill stays unpaid; resident may submit again).
-- FR-PAY-4: Treasurer may still record cash/cheque/NEFT in person (immediate credit).
+- FR-PAY-4: Treasurer may still record cash/cheque/NEFT in person (immediate credit) when office payment is enabled.
 - FR-PAY-5: Resident views payment history (pending / success / rejected) and receipt after acknowledgement.
 - FR-PAY-6 **(future):** Resident pays bill via Razorpay (UPI/card/netbanking); verified webhooks; do not treat client-reported success as paid.
+
+### 7.8a Society funds (financial year book)
+
+Indian financial year: 1 April – 31 March. Money in counts only when payment status is **Received** (`success`). Resident proof stays **Awaiting approval** until staff approve or reject.
+
+- FR-FUND-1: Staff (not security) start a named **collection** for a FY (e.g. annual fund, sports, Navratri) with optional per-flat amount and optional target.
+- FR-FUND-2: Staff issue collection bills to all or selected flats; one non-void bill per flat per collection; does not block monthly maintenance bills.
+- FR-FUND-3: Residents pay collection/maintenance bills via the same proof → approve/reject flow; staff may record office receipt. Only Received amounts increase collected.
+- FR-FUND-4: Staff record **reductions** (money out): Security pay, Team payment, Annual AMC, Mandir puja, Pujari salary, or **Other** with a typed title. Optional payee (team user or name). Deducted immediately. Security cannot create/void.
+- FR-FUND-5: A payee user sees read-only **Paid to you** for reductions linked to them.
+- FR-FUND-6: Staff download a FY CSV template (flats + owner name/phone + existing lines) and upload the same sheet to import/update past collections and reductions. Re-upload updates by import key; does not change resident records.
+- FR-FUND-7: Admin and residents share FY summary, charts (money in/out, sources, reductions by kind, Apr–Mar months), and a printable **financial year report**. Flat unpaid appendix is staff-only; residents see **Your charges** only.
+- FR-FUND-8: Staff set opening balance per FY. Closing balance = opening + received − reductions (cash basis by payment/receipt/reduction date).
 
 ### 7.9 Notices (early stub + Phase 2)
 
@@ -301,9 +315,9 @@ Staff attendance, CCTV requests, advanced vendor procurement, marketplace, AI as
 ### 7.11 Phase 2 — dashboards
 
 - FR-DSH-1: Secretary ops dashboard: open complaints, SLA breaches, recent notices.
-- FR-DSH-2: Treasurer finance dashboard: collection %, outstanding dues, period payments.
+- FR-DSH-2: Treasurer finance dashboard: collection %, outstanding dues, period payments; **current financial year** strip (closing balance, received, reductions, awaiting approval) linking to Funds / FY report.
 - FR-DSH-3: Committee read-only ops + finance summaries.
-- FR-DSH-4: Resident home: my dues, open complaints, latest notices.
+- FR-DSH-4: Resident home: my dues, open complaints, latest notices; same current-FY fund snapshot as staff (society totals) plus **Your dues** and optional **Paid to you**.
 
 ### 7.12 Phase 2 — audit
 

@@ -70,9 +70,22 @@
 
 | Table | Purpose |
 |-------|---------|
-| `bills` | Period bill per flat |
+| `bills` | Period bill per flat; optional `collection_id` for a fund collection (null = maintenance) |
 | `bill_line_items` | Line amounts/descriptions |
-| `payments` | Offline UPI proof (pending review) or staff-recorded cash/cheque/NEFT; Razorpay columns reserved for later |
+| `payments` | Offline UPI proof (pending review) or staff-recorded cash/cheque/NEFT; optional `import_key` for fund CSV re-import; Razorpay columns reserved for later |
+
+### Society funds (financial year book)
+
+Indian FY starts 1 April. `fy_start_year` 2025 means FY 2025–26.
+
+| Table | Purpose |
+|-------|---------|
+| `fund_collections` | Named collection thread (annual fund, sports, festival) for a FY |
+| `fund_receipts` | Extra / donation receipts against a collection (staff-entered; counts as received) |
+| `fund_reductions` | Money out: security pay, team payment, AMC, mandir puja, pujari salary, or `other` with typed title; optional payee |
+| `fund_years` | One row per society per FY — opening balance on 1 April |
+
+Society payment method flags on `societies`: `accept_offline_upi`, `accept_bank_transfer`, `accept_office_payment` (default true), `accept_online` (default false; reserved).
 
 ### Notices and notifications
 

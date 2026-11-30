@@ -13,6 +13,15 @@ import type {
   BillDto,
   PaymentDto,
   PaymentAccountDto,
+  FundSummaryDto,
+  FundReportDto,
+  FundMaintenanceDto,
+  FundCollectionDetailDto,
+  FundReductionDto,
+  FundReceiptDto,
+  FundImportResultDto,
+  FundImportRowDto,
+  FundReductionKind,
   NoticeDto,
   NotificationDto,
   AuditLogDto,
@@ -1121,10 +1130,107 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       accountName?: string | null;
       accountNumber?: string | null;
       ifsc?: string | null;
+      acceptOfflineUpi?: boolean;
+      acceptBankTransfer?: boolean;
+      acceptOfficePayment?: boolean;
+      acceptOnline?: boolean;
     }) =>
       request<PaymentAccountDto>("/v1/payments/account", {
         method: "PATCH",
         body: JSON.stringify(body),
+      }),
+    getFundSummary: (fy: number) =>
+      request<FundSummaryDto>(`/v1/funds/summary?fy=${fy}`),
+    getFundReport: (fy: number) =>
+      request<FundReportDto>(`/v1/funds/report?fy=${fy}`),
+    getFundMaintenance: (fy: number) =>
+      request<FundMaintenanceDto>(`/v1/funds/maintenance?fy=${fy}`),
+    createFundCollection: (body: {
+      fy: number;
+      title: string;
+      notes?: string | null;
+      perFlatPaise?: number | null;
+      targetPaise?: number | null;
+    }) =>
+      request<FundCollectionDetailDto>("/v1/funds/collections", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    getFundCollection: (id: string) =>
+      request<FundCollectionDetailDto>(`/v1/funds/collections/${id}`),
+    issueFundCollection: (id: string, body?: { flatIds?: string[] }) =>
+      request<{ created: number; skipped: number }>(
+        `/v1/funds/collections/${id}/issue`,
+        { method: "POST", body: JSON.stringify(body ?? {}) },
+      ),
+    addFundReceipt: (
+      id: string,
+      body: {
+        amountPaise: number;
+        donorName?: string | null;
+        note?: string | null;
+        receivedOn: string;
+      },
+    ) =>
+      request<FundReceiptDto>(`/v1/funds/collections/${id}/receipts`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    closeFundCollection: (id: string) =>
+      request<FundCollectionDetailDto>(`/v1/funds/collections/${id}/close`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    createFundReduction: (body: {
+      fy: number;
+      kind: FundReductionKind;
+      title?: string | null;
+      amountPaise: number;
+      spentOn: string;
+      note?: string | null;
+      collectionId?: string | null;
+      payeeUserId?: string | null;
+      payeeName?: string | null;
+    }) =>
+      request<FundReductionDto>("/v1/funds/reductions", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    voidFundReduction: (id: string) =>
+      request<{ ok: true }>(`/v1/funds/reductions/${id}`, { method: "DELETE" }),
+    myFundReductions: (fy: number) =>
+      request<FundReductionDto[]>(`/v1/funds/reductions/mine?fy=${fy}`),
+    setFundOpeningBalance: (fy: number, openingBalancePaise: number) =>
+      request<{ fy: number; openingBalancePaise: number }>(
+        `/v1/funds/years/${fy}`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ openingBalancePaise }),
+        },
+      ),
+    downloadFundImportTemplate: async (fy: number) => {
+      const headers = new Headers();
+      const token = opts.getAccessToken?.();
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+      const res = await fetch(
+        `${opts.baseUrl}/v1/funds/import/template?fy=${fy}`,
+        { headers },
+      );
+      if (!res.ok) {
+        let body: ApiErrorBody = { code: "http_error", message: res.statusText };
+        try {
+          body = (await res.json()) as ApiErrorBody;
+        } catch {
+          /* ignore */
+        }
+        throw new ApiClientError(res.status, body);
+      }
+      return res.text();
+    },
+    importFundRows: (rows: FundImportRowDto[]) =>
+      request<FundImportResultDto>("/v1/funds/import", {
+        method: "POST",
+        body: JSON.stringify({ rows }),
       }),
     uploadPaymentQr: (file: File) => {
       const data = new FormData();

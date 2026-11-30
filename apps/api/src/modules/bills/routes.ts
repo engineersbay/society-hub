@@ -1,9 +1,9 @@
 import { Elysia } from "elysia";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import type { BillDto, BillLineItemDto, BillResidentDto, PaymentDto } from "@society-hub/types";
 import { generateBillsSchema, listQuerySchema } from "@society-hub/validation";
 import { db } from "../../db/client";
-import { billLineItems, bills, flats, payments } from "../../db/schema";
+import { billLineItems, bills, flats, fundCollections, payments } from "../../db/schema";
 import { toApiIsoDateTime } from "../../lib/api-datetime";
 import { AppError } from "../../lib/errors";
 import { ActivityType, recordAudit } from "../../lib/audit";
@@ -58,6 +58,7 @@ function toBillDto(
     owner: BillResidentDto | null;
     occupants: BillResidentDto[];
   },
+  collectionTitle?: string | null,
 ): BillDto {
   return {
     id: row.id,
@@ -68,6 +69,8 @@ function toBillDto(
     status: row.status,
     notes: row.notes,
     createdAt: toApiIsoDateTime(row.createdAt),
+    collectionId: row.collectionId ?? null,
+    collectionTitle: collectionTitle ?? null,
     ...(detail
       ? {
           lineItems: detail.lineItems,
@@ -204,6 +207,7 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
         and(
           eq(bills.tenantId, claims.tenantId),
           eq(bills.periodYm, parsed.periodYm),
+          isNull(bills.collectionId),
           eq(bills.isDeleted, false),
         ),
       );
@@ -220,6 +224,7 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
         id: billId,
         tenantId: claims.tenantId,
         flatId: flat.id,
+        collectionId: null,
         periodYm: parsed.periodYm,
         amountPaise: parsed.amountPaise,
         status: "issued",
@@ -400,3 +405,95 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
 
     return { ok: true as const, status: nextStatus };
   });
+
+/** Issue one bill per flat for a fund collection (skips flats that already have a live bill). */
+export async function issueCollectionBills(input: {
+  tenantId: string;
+  actorUserId: string;
+  collectionId: string;
+  title: string;
+  fyStartYear: number;
+  amountPaise: number;
+  flatIds?: string[];
+}): Promise<{ created: number; skipped: number }> {
+  let flatRows = await db
+    .select()
+    .from(flats)
+    .where(and(eq(flats.tenantId, input.tenantId), eq(flats.isDeleted, false)));
+
+  if (input.flatIds && input.flatIds.length > 0) {
+    const want = new Set(input.flatIds);
+    flatRows = flatRows.filter((f) => want.has(f.id));
+    if (flatRows.length === 0) {
+      throw new AppError(400, "invalid_flats", "No matching flats found for this society");
+    }
+  }
+
+  const existingRows = await db
+    .select({ flatId: bills.flatId })
+    .from(bills)
+    .where(
+      and(
+        eq(bills.tenantId, input.tenantId),
+        eq(bills.collectionId, input.collectionId),
+        eq(bills.isDeleted, false),
+      ),
+    );
+  const already = new Set(existingRows.map((r) => r.flatId));
+
+  /** Use April of the FY as the period label for collection bills. */
+  const periodYm = `${input.fyStartYear}-04`;
+  let created = 0;
+  let skipped = 0;
+  for (const flat of flatRows) {
+    if (already.has(flat.id)) {
+      skipped += 1;
+      continue;
+    }
+    const billId = crypto.randomUUID();
+    await db.insert(bills).values({
+      id: billId,
+      tenantId: input.tenantId,
+      flatId: flat.id,
+      collectionId: input.collectionId,
+      periodYm,
+      amountPaise: input.amountPaise,
+      status: "issued",
+      notes: null,
+      createdBy: input.actorUserId,
+      updatedBy: input.actorUserId,
+    });
+    await db.insert(billLineItems).values({
+      id: crypto.randomUUID(),
+      tenantId: input.tenantId,
+      billId,
+      label: input.title,
+      amountPaise: input.amountPaise,
+      createdBy: input.actorUserId,
+      updatedBy: input.actorUserId,
+    });
+    created += 1;
+  }
+
+  return { created, skipped };
+}
+
+/** Resolve collection title for bill DTOs when present. */
+export async function collectionTitleFor(
+  tenantId: string,
+  collectionId: string | null | undefined,
+): Promise<string | null> {
+  if (!collectionId) return null;
+  const [row] = await db
+    .select({ title: fundCollections.title })
+    .from(fundCollections)
+    .where(
+      and(
+        eq(fundCollections.id, collectionId),
+        eq(fundCollections.tenantId, tenantId),
+        eq(fundCollections.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  return row?.title ?? null;
+}

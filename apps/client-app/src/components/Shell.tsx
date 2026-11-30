@@ -32,6 +32,7 @@ const adminSections: NavSection[] = [
     items: [
       { to: "/bills", label: "Bills", icon: "bills" },
       { to: "/payments", label: "Payments", icon: "payments" },
+      { to: "/funds", label: "Funds", icon: "funds" },
     ],
   },
   {
@@ -81,6 +82,7 @@ const residentSections: NavSection[] = [
     items: [
       { to: "/bills", label: "Bills", icon: "bills" },
       { to: "/payments", label: "Payments", icon: "payments" },
+      { to: "/funds", label: "Funds", icon: "funds" },
     ],
   },
   {
@@ -107,6 +109,7 @@ const PATH_MODULE: Record<string, string> = {
   "/complaints": "complaints",
   "/bills": "bills",
   "/payments": "payments",
+  "/funds": "funds",
   "/notices": "notices",
   "/visitors": "visitors",
   "/gate": "visitors",

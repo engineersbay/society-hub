@@ -58,6 +58,10 @@ function toPaymentAccountDto(
     qrUrl: society.qrBlobPath
       ? `${env.publicApiUrl}/v1/payments/account/qr`
       : null,
+    acceptOfflineUpi: society.acceptOfflineUpi ?? true,
+    acceptBankTransfer: society.acceptBankTransfer ?? true,
+    acceptOfficePayment: society.acceptOfficePayment ?? true,
+    acceptOnline: society.acceptOnline ?? false,
   };
 }
 
@@ -173,6 +177,18 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
           ? { accountNumber: parsed.accountNumber || null }
           : {}),
         ...(parsed.ifsc !== undefined ? { ifsc: parsed.ifsc || null } : {}),
+        ...(parsed.acceptOfflineUpi !== undefined
+          ? { acceptOfflineUpi: parsed.acceptOfflineUpi }
+          : {}),
+        ...(parsed.acceptBankTransfer !== undefined
+          ? { acceptBankTransfer: parsed.acceptBankTransfer }
+          : {}),
+        ...(parsed.acceptOfficePayment !== undefined
+          ? { acceptOfficePayment: parsed.acceptOfficePayment }
+          : {}),
+        ...(parsed.acceptOnline !== undefined
+          ? { acceptOnline: parsed.acceptOnline }
+          : {}),
         updatedBy: claims.sub,
       })
       .where(eq(societies.id, claims.tenantId));
@@ -218,6 +234,15 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
     if (!billId) throw new AppError(400, "bill_required", "billId is required");
     if (!(file instanceof File)) {
       throw new AppError(400, "file_required", "Payment screenshot is required");
+    }
+
+    const society = await loadSociety(claims.tenantId);
+    if (!society.acceptOfflineUpi && !society.acceptBankTransfer) {
+      throw new AppError(
+        400,
+        "offline_disabled",
+        "Offline UPI and bank transfer are both turned off for this society",
+      );
     }
 
     const [bill] = await db
@@ -291,6 +316,20 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
     const claims = requireAuth(auth);
     requireSocietyStaff(claims);
     const parsed = recordPaymentSchema.parse(body);
+
+    const society = await loadSociety(claims.tenantId);
+    if (
+      (parsed.method === "cash" ||
+        parsed.method === "cheque" ||
+        parsed.method === "neft") &&
+      !society.acceptOfficePayment
+    ) {
+      throw new AppError(
+        400,
+        "office_payment_disabled",
+        "Office payment is turned off for this society",
+      );
+    }
 
     const [flat] = await db
       .select()

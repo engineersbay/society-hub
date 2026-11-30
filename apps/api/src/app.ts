@@ -30,6 +30,7 @@ import {
 } from "./modules/invitations/routes";
 import { billRoutes } from "./modules/bills/routes";
 import { paymentRoutes } from "./modules/payments/routes";
+import { fundRoutes } from "./modules/funds/routes";
 import { noticeRoutes, noticeMediaRoutes } from "./modules/notices/routes";
 import { notificationRoutes } from "./modules/notifications/routes";
 import { dashboardRoutes } from "./modules/dashboard/routes";
@@ -174,6 +175,7 @@ export function createApp() {
     .use(invitationPublicRoutes)
     .use(billRoutes)
     .use(paymentRoutes)
+    .use(fundRoutes)
     .use(noticeRoutes)
     .use(noticeMediaRoutes)
     .use(notificationRoutes)

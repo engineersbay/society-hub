@@ -183,6 +183,13 @@
       "when": 1790200000000,
       "tag": "0025_date_of_birth",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1790300000000,
+      "tag": "0026_society_funds",
+      "breakpoints": true
     }
   ]
 }

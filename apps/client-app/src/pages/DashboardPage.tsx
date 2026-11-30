@@ -198,6 +198,105 @@ export function DashboardPage() {
         </div>
       )}
 
+      <section
+        className="mb-1 rounded-xl border border-[var(--sand)]/80 bg-white p-4 shadow-[0_1px_2px_rgba(42,26,18,0.04)]"
+        data-testid="dashboard-fund-strip"
+      >
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--ink)]">
+              This financial year
+            </h2>
+            <p className="text-xs text-black/40">
+              {stats?.fundFyLabel ?? "—"} · society funds
+            </p>
+          </div>
+          <Link
+            to={`/funds/report?fy=${stats?.fundFyStartYear ?? ""}`}
+            className="text-sm font-medium text-[var(--leaf)]"
+          >
+            Financial year report →
+          </Link>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
+              Closing balance
+            </p>
+            <p className="mt-1 font-display text-2xl text-[var(--leaf-dark)]">
+              {stats ? rupees(stats.fundClosingBalancePaise) : "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
+              Received
+            </p>
+            <p className="mt-1 font-display text-2xl text-[var(--success)]">
+              {stats ? rupees(stats.fundCollectedPaise) : "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
+              Reductions
+            </p>
+            <p className="mt-1 font-display text-2xl">
+              {stats ? rupees(stats.fundReductionsPaise) : "—"}
+            </p>
+          </div>
+        </div>
+        {stats && (stats.fundCollectedPaise > 0 || stats.fundReductionsPaise > 0) && (
+          <div className="mt-3 space-y-1.5">
+            <div className="flex h-2 overflow-hidden rounded-full bg-[var(--sand)]/70">
+              <div
+                className="bg-[var(--leaf)]"
+                style={{
+                  width: `${Math.round(
+                    (stats.fundCollectedPaise /
+                      Math.max(
+                        stats.fundCollectedPaise + stats.fundReductionsPaise,
+                        1,
+                      )) *
+                      100,
+                  )}%`,
+                }}
+              />
+              <div
+                className="bg-[var(--leaf-dark)]"
+                style={{
+                  width: `${Math.round(
+                    (stats.fundReductionsPaise /
+                      Math.max(
+                        stats.fundCollectedPaise + stats.fundReductionsPaise,
+                        1,
+                      )) *
+                      100,
+                  )}%`,
+                }}
+              />
+            </div>
+            <p className="text-[10px] text-black/40">Money in · money out</p>
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap gap-3 text-sm">
+          <Link to="/funds" className="font-medium text-[var(--saffron)]">
+            Awaiting {stats ? rupees(stats.fundAwaitingPaise) : "—"}
+          </Link>
+          {!staffView && (stats?.fundYourDuesPaise ?? 0) > 0 && (
+            <Link to="/funds" className="font-medium text-[var(--danger)]">
+              Your dues {rupees(stats!.fundYourDuesPaise)}
+            </Link>
+          )}
+          {(stats?.fundPaidToYouPaise ?? 0) > 0 && (
+            <Link to="/funds" className="font-medium text-[var(--leaf)]">
+              Paid to you {rupees(stats!.fundPaidToYouPaise)}
+            </Link>
+          )}
+          <Link to="/funds" className="font-medium text-[var(--leaf)]">
+            Open Funds →
+          </Link>
+        </div>
+      </section>
+
       <div className="grid gap-3 sm:grid-cols-3">
         <StatTile
           to="/bills"
