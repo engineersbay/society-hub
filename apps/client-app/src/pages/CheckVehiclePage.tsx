@@ -77,13 +77,18 @@ export function CheckVehiclePage() {
           className={[
             "mt-5 rounded-2xl border px-4 py-5",
             allowed
-              ? "border-[var(--leaf)] bg-[var(--mist)]"
+              ? "border-[var(--success)] bg-white"
               : "border-[var(--danger)] bg-white",
           ].join(" ")}
           data-testid="vehicle-check-result"
         >
           <p className="font-mono text-2xl tracking-[0.18em] text-[var(--ink)]">{query}</p>
-          <p className="mt-2 font-display text-2xl text-[var(--leaf-dark)]">
+          <p
+            className={[
+              "mt-2 font-display text-2xl",
+              allowed ? "text-[var(--success)]" : "text-[var(--danger)]",
+            ].join(" ")}
+          >
             {allowed ? "Allowed to enter" : "Not allowed to enter"}
           </p>
           <p className="mt-1 text-sm text-black/60">

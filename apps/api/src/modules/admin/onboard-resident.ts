@@ -797,3 +797,43 @@ export async function replaceResidentVehicles(opts: {
   );
   return true;
 }
+
+/**
+ * Replace every active occupant’s vehicles on a flat with one list owned by
+ * `userId`, so Admin Flat / Resident detail / Account all show the same plates.
+ */
+export async function replaceFlatHouseholdVehicles(opts: {
+  tenantId: string;
+  flatId: string;
+  userId: string;
+  actorUserId: string;
+  vehicles: OnboardVehicleInput[];
+}): Promise<boolean> {
+  const occupants = await db
+    .select({ userId: residents.userId })
+    .from(residents)
+    .where(
+      and(
+        eq(residents.tenantId, opts.tenantId),
+        eq(residents.flatId, opts.flatId),
+        eq(residents.isDeleted, false),
+        isNotNull(residents.activeKey),
+      ),
+    );
+  const userIds = [...new Set(occupants.map((o) => o.userId))];
+  for (const occupantUserId of userIds) {
+    if (occupantUserId === opts.userId) continue;
+    await replaceResidentVehicles({
+      tenantId: opts.tenantId,
+      userId: occupantUserId,
+      actorUserId: opts.actorUserId,
+      vehicles: [],
+    });
+  }
+  return replaceResidentVehicles({
+    tenantId: opts.tenantId,
+    userId: opts.userId,
+    actorUserId: opts.actorUserId,
+    vehicles: opts.vehicles,
+  });
+}

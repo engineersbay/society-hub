@@ -7,7 +7,7 @@ import { AppError } from "../../lib/errors";
 import {
   assertHouseholdVehicleQuota,
   primaryVehicleNumber,
-  replaceResidentVehicles,
+  replaceFlatHouseholdVehicles,
   syncFlatOnboardFields,
   type OnboardVehicleInput,
 } from "../admin/onboard-resident";
@@ -65,8 +65,9 @@ export async function applyResidentProfilePatch(
       userId,
       incoming: incomingVehicles,
     });
-    await replaceResidentVehicles({
+    await replaceFlatHouseholdVehicles({
       tenantId,
+      flatId: resident.flatId,
       userId,
       actorUserId: userId,
       vehicles: incomingVehicles,

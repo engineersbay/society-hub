@@ -22,6 +22,10 @@ export function HouseholdAgeCounts({
   return (
     <fieldset className="sh-span-2">
       <legend className="label mb-1">Family members in this flat</legend>
+      <p className="mb-2 text-xs text-black/55" data-testid={`${testIdPrefix}-age-hint`}>
+        Flat age-group totals (same on Admin and Account). They update when family or
+        household members change; you can still edit them here.
+      </p>
       <div className="grid gap-2 sm:grid-cols-3">
         <ShField label="Adults" htmlFor={`${testIdPrefix}-adults`}>
           <input

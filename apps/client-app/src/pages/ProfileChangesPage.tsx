@@ -6,12 +6,27 @@ import {
   ShPage,
   ShPageHeader,
   ShSection,
+  ShTabs,
   kindLabel,
   profileChangeDetailRows,
 } from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { canUseAdminMode } from "../app-mode";
 import { Navigate } from "react-router-dom";
+
+type ReviewStatus = "pending" | "approved" | "rejected";
+
+const STATUS_TABS: { id: ReviewStatus; label: string }[] = [
+  { id: "pending", label: "Pending" },
+  { id: "approved", label: "Approved" },
+  { id: "rejected", label: "Rejected" },
+];
+
+function statusBadgeClass(status: ReviewStatus): string {
+  if (status === "approved") return "badge badge-success";
+  if (status === "rejected") return "badge badge-danger";
+  return "badge badge-progress";
+}
 
 function ChangeDetails({ req }: { req: ProfileChangeRequestDto }) {
   const rows = profileChangeDetailRows(req);
@@ -80,6 +95,7 @@ function ReviewTable({ req }: { req: ProfileChangeRequestDto }) {
 export function ProfileChangesPage() {
   const { client, user } = useAuth();
   const allowed = canUseAdminMode(user?.role);
+  const [status, setStatus] = useState<ReviewStatus>("pending");
   const [items, setItems] = useState<ProfileChangeRequestDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -90,13 +106,14 @@ export function ProfileChangesPage() {
 
   const load = useCallback(() => {
     setError(null);
+    setItems(null);
     client
-      .listProfileChangeRequests({ status: "pending", limit: 50 })
+      .listProfileChangeRequests({ status, limit: 50 })
       .then((page) => setItems(page.items))
       .catch((err) =>
         setError(err instanceof ApiClientError ? err.body.message : "Could not load"),
       );
-  }, [client]);
+  }, [client, status]);
 
   useEffect(() => {
     if (!allowed) return;
@@ -122,13 +139,29 @@ export function ProfileChangesPage() {
     }
   }
 
+  const emptyCopy =
+    status === "pending"
+      ? "No pending detail changes."
+      : status === "approved"
+        ? "No approved detail changes yet."
+        : "No rejected detail changes yet.";
+
   return (
     <ShPage wide>
       <ShPageHeader
         title="Detail changes"
-        description="Resident-submitted profile and household updates awaiting approval. Review each value before you approve."
+        description="Resident-submitted profile and household updates. Pending items need review; Approved and Rejected keep history."
       />
       <ShSection testId="profile-changes">
+        <ShTabs
+          items={STATUS_TABS}
+          value={status}
+          onChange={setStatus}
+          ariaLabel="Detail change status"
+          testId="profile-changes-status-tabs"
+          idPrefix="profile-changes-status"
+          className="mb-4"
+        />
         {error && (
           <p className="mb-3 text-sm text-[var(--danger)]" data-testid="profile-changes-error">
             {error}
@@ -138,50 +171,69 @@ export function ProfileChangesPage() {
           <p className="text-sm text-black/55">Loading…</p>
         ) : items.length === 0 ? (
           <div className="empty-state" data-testid="profile-changes-empty">
-            No pending detail changes.
+            {emptyCopy}
           </div>
         ) : (
           <ul className="space-y-3" data-testid="profile-changes-list">
-            {items.map((req) => (
-              <li
-                key={req.id}
-                className="rounded-lg border border-[var(--sand)] bg-white/80 p-4"
-                data-testid={`profile-change-${req.id}`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-[var(--leaf-dark)]">
-                      {req.requesterName ?? "Resident"}
-                      {req.flatNumber ? ` · Flat ${req.flatNumber}` : ""}
-                    </p>
-                    <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-black/40">
-                      {kindLabel(req.kind)}
-                    </p>
-                    <ChangeDetails req={req} />
+            {items.map((req) => {
+              const reviewStatus = (req.status as ReviewStatus) || status;
+              return (
+                <li
+                  key={req.id}
+                  className="rounded-lg border border-[var(--sand)] bg-white/80 p-4"
+                  data-testid={`profile-change-${req.id}`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium text-[var(--leaf-dark)]">
+                          {req.requesterName ?? "Resident"}
+                          {req.flatNumber ? ` · Flat ${req.flatNumber}` : ""}
+                        </p>
+                        <span
+                          className={statusBadgeClass(reviewStatus)}
+                          data-testid={`profile-change-status-${req.id}`}
+                        >
+                          {reviewStatus}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-black/40">
+                        {kindLabel(req.kind)}
+                        {req.reviewedAt
+                          ? ` · Reviewed ${req.reviewedAt.slice(0, 10)}`
+                          : ` · Submitted ${req.createdAt.slice(0, 10)}`}
+                      </p>
+                      {req.reviewNote ? (
+                        <p className="mt-1 text-sm text-black/55">Note: {req.reviewNote}</p>
+                      ) : null}
+                      <ChangeDetails req={req} />
+                    </div>
+                    {reviewStatus === "pending" ? (
+                      <div className="flex shrink-0 gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={busyId === req.id}
+                          data-testid={`profile-change-approve-${req.id}`}
+                          onClick={() => setPending({ req, action: "approve" })}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={busyId === req.id}
+                          data-testid={`profile-change-reject-${req.id}`}
+                          onClick={() => setPending({ req, action: "reject" })}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={busyId === req.id}
-                      data-testid={`profile-change-approve-${req.id}`}
-                      onClick={() => setPending({ req, action: "approve" })}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={busyId === req.id}
-                      data-testid={`profile-change-reject-${req.id}`}
-                      onClick={() => setPending({ req, action: "reject" })}
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </ShSection>
