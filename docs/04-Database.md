@@ -270,11 +270,12 @@ Queued resident self-service registry edits awaiting staff review.
 ### parking_slots
 
 - `kind`: `puzzle` | `open` (default `open` for older rows)
-- `wing` nullable varchar — required for puzzle (A / B / C / D typical)
+- `wing` nullable varchar — required for puzzle (A / B / C / D typical). **Parking wing is independent of `wings` / flat building wing** — a flat in building wing C may hold a puzzle lot whose `parking_slots.wing` is A, B, C, or D (or an open lot with null wing).
 - `floor` nullable int — unused for inventory (kept for older rows)
 - `slot_number` — puzzle unique with kind + wing; open unique by number among open slots
 - `flat_id` nullable — set when a household uses this slot
 - `type` — legacy vehicle hint (`car` / `bike`); inventory kind is `kind`, not `type`
+- Resident `GET /v1/parking/pickable` returns this flat's lot(s) plus **all free** society lots (every parking wing), not lots filtered by the flat's building wing.
 
 ### resident_vehicles
 

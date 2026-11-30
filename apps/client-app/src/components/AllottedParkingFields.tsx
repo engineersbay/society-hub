@@ -14,7 +14,10 @@ type Props = {
   parkingSlot: string;
   parkingSlotId: string;
   flatId: string;
-  /** When set, free puzzle lots outside this wing are hidden (resident Account). */
+  /**
+   * Optional parking-wing filter for the dropdown. Do not pass the flat's
+   * building wing — parking wings are a separate namespace (A–D lots).
+   */
   wing?: string | null;
   /** Staff onboard can show taken lots as disabled; resident Account should not. */
   showOtherAssigned?: boolean;
@@ -146,10 +149,9 @@ export function AllottedParkingFields({
         <p className="mt-2 text-xs text-black/55" data-testid={`${testIdPrefix}-parking-hint`}>
           {hint}
         </p>
-      ) : scopedWing ? (
+      ) : parkingKind === "puzzle" ? (
         <p className="mt-2 text-xs text-black/55" data-testid={`${testIdPrefix}-parking-hint`}>
-          Showing free {scopedWing} wing lots for your flat. Lots in other wings (A, B, D)
-          are assigned by society staff from Admin.
+          Parking wing is not the same as flat wing — choose any free lot below.
         </p>
       ) : null}
     </fieldset>

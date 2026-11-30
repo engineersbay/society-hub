@@ -37,7 +37,6 @@ import {
   parkingSlots,
   vendors,
   visitors,
-  wings,
 } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { recordAudit } from "../../lib/audit";
@@ -558,16 +557,18 @@ export const parkingRoutes = new Elysia({ prefix: "/v1/parking" })
       total,
     } satisfies Paginated<ParkingSlotDto>;
   })
-  /** Free lots for Account parking pick: this flat's lots + free open + free puzzle in the flat's wing. */
+  /**
+   * Free lots for Account parking pick: this flat's assigned lot(s) + every free
+   * open/puzzle lot. Parking wing (A–D) is independent of the flat's building wing.
+   */
   .get("/pickable", async ({ auth }) => {
     const claims = requireAuth(auth);
     const flatId = claims.flatId;
     if (!flatId) return [] as ParkingSlotDto[];
 
     const [flatRow] = await db
-      .select({ id: flats.id, wingName: wings.name })
+      .select({ id: flats.id })
       .from(flats)
-      .leftJoin(wings, eq(wings.id, flats.wingId))
       .where(
         and(
           eq(flats.id, flatId),
@@ -578,7 +579,6 @@ export const parkingRoutes = new Elysia({ prefix: "/v1/parking" })
       .limit(1);
     if (!flatRow) return [] as ParkingSlotDto[];
 
-    const wingName = (flatRow.wingName ?? "").trim().toUpperCase();
     const rows = await db
       .select({ slot: parkingSlots, flatNumber: flats.number })
       .from(parkingSlots)
@@ -591,13 +591,7 @@ export const parkingRoutes = new Elysia({ prefix: "/v1/parking" })
       );
 
     return rows
-      .filter(({ slot }) => {
-        if (slot.flatId === flatId) return true;
-        if (slot.flatId) return false;
-        if (slot.kind !== "puzzle") return true;
-        if (!wingName) return true;
-        return (slot.wing ?? "").trim().toUpperCase() === wingName;
-      })
+      .filter(({ slot }) => slot.flatId === flatId || !slot.flatId)
       .map(({ slot, flatNumber }) => toParkingDto(slot, flatNumber));
   })
   .post("/", async ({ auth, body }) => {
