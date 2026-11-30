@@ -1289,7 +1289,8 @@ describe("society & resident management", () => {
     expect(profile.status).toBe(200);
     expect(profile.body.membership?.id).toBe(resident.id);
     expect(profile.body.membership?.verificationStatus).toBe("approved");
-    expect(profile.body.family).toHaveLength(1);
+    // Flat-scoped family (Admin + Account share the same list for the flat).
+    expect(profile.body.family.some((f) => f.name === "Spouse Person")).toBe(true);
     expect(profile.body.flat?.number).toBe(societyA.flatNumber);
     expect(profile.body.communicationPreferences.inApp).toBe(true);
 

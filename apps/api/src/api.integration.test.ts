@@ -564,7 +564,8 @@ describe("api integration", () => {
     expect(household.flat?.childCount).toBe(2);
     expect(household.flat?.seniorCitizenCount).toBe(1);
     expect(household.vehicles).toHaveLength(2);
-    expect(household.flat?.twoWheelerCount).toBe(5);
+    // Approving a vehicle list replaces the whole flat household set (Admin/Account parity).
+    expect(household.flat?.twoWheelerCount).toBe(2);
     expect(household.flat?.fourWheelerCount).toBe(0);
 
     const authAlias = await fetch(`${base}/v1/auth/profile`, {
