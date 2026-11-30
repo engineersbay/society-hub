@@ -3,10 +3,12 @@ import {
   computeClosingBalance,
   currentFyStartYear,
   dateInFy,
+  defaultTitleForKind,
   fyDateWindow,
   fyLabel,
   fyPeriodMonths,
   makeImportKey,
+  monthBucketFromDate,
   periodYmInFy,
 } from "./fy";
 
@@ -74,5 +76,16 @@ describe("funds fy helpers", () => {
     });
     expect(a).toBe(b);
     expect(a).toContain("2024|collection|a|101");
+  });
+
+  it("buckets a date into YYYY-MM", () => {
+    expect(monthBucketFromDate("2025-07-15T09:30:00.000Z")).toBe("2025-07");
+    expect(monthBucketFromDate("2026-03-31")).toBe("2026-03");
+  });
+
+  it("maps reduction kinds to default titles and falls back to the kind", () => {
+    expect(defaultTitleForKind("security")).toBe("Security pay");
+    expect(defaultTitleForKind("other")).toBe("Other");
+    expect(defaultTitleForKind("custom_kind")).toBe("custom_kind");
   });
 });
