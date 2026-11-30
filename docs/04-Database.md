@@ -263,9 +263,9 @@ Queued resident self-service registry edits awaiting staff review.
 ### flats (onboard extras)
 
 - `floor` nullable int
-- `parking_slot` varchar — primary slot label for the flat (matches `parking_slots.slot_number` when assigned)
+- `parking_slot` varchar — denormalized primary slot label for the flat. **Canonical assign** is `parking_slots.flat_id`; reads resolve inventory first (`C-304` for puzzle wing C / 304) and may rewrite this column when drifted.
 - `png_gas_connection` boolean, default false — whether this flat has taken a PNG gas connection
-- `adult_count`, `child_count`, `senior_citizen_count` — household size by age group (non-negative ints, default 0)
+- `adult_count`, `child_count`, `senior_citizen_count` — household size by age group (non-negative ints, default 0). Kept in sync with active `residents` + `resident_family_members` on family/household changes (FR-ONB-9); Admin and Resident both read these columns after the same heal/resolve helpers.
 
 ### parking_slots
 

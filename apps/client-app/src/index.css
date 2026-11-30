@@ -18,6 +18,8 @@
   --saffron: #e87722;
   --alert: #c45c00;
   --danger: #a4161a;
+  /* Success feedback (save / submitted) — distinct from brand saffron */
+  --success: #1b7a3d;
   font-family: "Outfit", system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);

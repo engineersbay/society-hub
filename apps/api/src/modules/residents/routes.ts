@@ -59,6 +59,13 @@ import {
 } from "./repository";
 import { listResidentVehicles } from "../admin/onboard-resident";
 import {
+  healFlatAgeCountsIfEmpty,
+  listFamilyMembersForFlat,
+  resolveParkingSlotForFlat,
+  syncFlatAgeCountsFromHousehold,
+  syncFlatParkingLabelFromInventory,
+} from "./household-consistency";
+import {
   getDocumentRow,
   readDocumentFile,
   reviewDocument,
@@ -96,9 +103,13 @@ async function buildResidentDetail(
         .where(eq(societies.id, tenantId))
         .limit(1),
       getProfileRow(tenantId, row.userId),
-      listFamilyMembers(tenantId, residentId),
+      row.flatId
+        ? listFamilyMembersForFlat(tenantId, row.flatId)
+        : listFamilyMembers(tenantId, residentId),
       listDocuments(tenantId, residentId),
-      listResidentVehicles(tenantId, row.userId),
+      row.flatId
+        ? listVehiclesForFlat(tenantId, row.flatId)
+        : listResidentVehicles(tenantId, row.userId),
       listRolesForUser(tenantId, row.userId),
       listMembershipsForUser(tenantId, row.userId),
       db
@@ -124,8 +135,38 @@ async function buildResidentDetail(
     : null;
   const flat = flatRow[0];
 
+  let adultCount = flat ? Number(flat.adultCount ?? 0) : null;
+  let childCount = flat ? Number(flat.childCount ?? 0) : null;
+  let seniorCitizenCount = flat ? Number(flat.seniorCitizenCount ?? 0) : null;
+  let parkingSlot = flat?.parkingSlot ?? summary.flat?.parkingSlot ?? null;
+  if (row.flatId && flat) {
+    const healed = await healFlatAgeCountsIfEmpty({
+      tenantId,
+      flatId: row.flatId,
+      actorUserId: row.userId,
+      stored: {
+        adultCount: Number(flat.adultCount ?? 0),
+        childCount: Number(flat.childCount ?? 0),
+        seniorCitizenCount: Number(flat.seniorCitizenCount ?? 0),
+      },
+    });
+    adultCount = healed.adultCount;
+    childCount = healed.childCount;
+    seniorCitizenCount = healed.seniorCitizenCount;
+    parkingSlot =
+      (await syncFlatParkingLabelFromInventory({
+        tenantId,
+        flatId: row.flatId,
+        actorUserId: row.userId,
+      })) ??
+      (await resolveParkingSlotForFlat(tenantId, row.flatId, flat.parkingSlot));
+  }
+
   return {
     ...summary,
+    flat: summary.flat
+      ? { ...summary.flat, parkingSlot }
+      : summary.flat,
     societyName: society[0]?.name ?? null,
     remarks: row.remarks,
     moveOutReason: row.moveOutReason,
@@ -143,9 +184,9 @@ async function buildResidentDetail(
       profile?.communicationPrefsJson,
     ),
     pngGasConnection: flat ? Boolean(flat.pngGasConnection) : null,
-    adultCount: flat ? Number(flat.adultCount ?? 0) : null,
-    childCount: flat ? Number(flat.childCount ?? 0) : null,
-    seniorCitizenCount: flat ? Number(flat.seniorCitizenCount ?? 0) : null,
+    adultCount,
+    childCount,
+    seniorCitizenCount,
     family,
     documents,
     vehicles,
@@ -201,6 +242,24 @@ async function buildFlatDetail(
   const ownerProfile = primaryOwner
     ? await getProfileRow(tenantId, primaryOwner.userId)
     : null;
+  const actorUserId = primaryOwner?.userId ?? "system";
+  const healed = await healFlatAgeCountsIfEmpty({
+    tenantId,
+    flatId,
+    actorUserId,
+    stored: {
+      adultCount: flat.adultCount ?? 0,
+      childCount: flat.childCount ?? 0,
+      seniorCitizenCount: flat.seniorCitizenCount ?? 0,
+    },
+  });
+  const parkingSlot =
+    (await syncFlatParkingLabelFromInventory({
+      tenantId,
+      flatId,
+      actorUserId,
+    })) ??
+    (await resolveParkingSlotForFlat(tenantId, flatId, flat.parkingSlot));
   return {
     id: flat.id,
     number: flat.number,
@@ -209,11 +268,11 @@ async function buildFlatDetail(
     buildingId: flat.buildingId,
     buildingName: flat.buildingName,
     floor: flat.floor,
-    parkingSlot: flat.parkingSlot,
+    parkingSlot,
     pngGasConnection: Boolean(flat.pngGasConnection),
-    adultCount: flat.adultCount ?? 0,
-    childCount: flat.childCount ?? 0,
-    seniorCitizenCount: flat.seniorCitizenCount ?? 0,
+    adultCount: healed.adultCount,
+    childCount: healed.childCount,
+    seniorCitizenCount: healed.seniorCitizenCount,
     details: parseDetails(flat.detailsJson),
     occupancyStatus: deriveOccupancy(occupants, {
       directoryListed: isDirectoryListed(flat.detailsJson),
@@ -387,7 +446,10 @@ export const adminResidentRoutes = new Elysia({ prefix: "/v1/admin/residents" })
   .get("/:id/family", async ({ auth, params }) => {
     const claims = requireAuth(auth);
     requireSocietyStaff(claims);
-    await getResidentRow(claims.tenantId, params.id);
+    const membership = await getResidentRow(claims.tenantId, params.id);
+    if (membership.flatId) {
+      return listFamilyMembersForFlat(claims.tenantId, membership.flatId);
+    }
     return listFamilyMembers(claims.tenantId, params.id);
   })
   .post("/:id/family", async ({ auth, params, body }) => {
@@ -417,6 +479,15 @@ export const adminResidentRoutes = new Elysia({ prefix: "/v1/admin/residents" })
       message: `Added family member ${parsed.name} (${parsed.relationship})`,
       meta: { familyMemberId: id, relationship: parsed.relationship },
     });
+    const membership = await getResidentRow(claims.tenantId, params.id);
+    if (membership.flatId) {
+      await syncFlatAgeCountsFromHousehold({
+        tenantId: claims.tenantId,
+        flatId: membership.flatId,
+        actorUserId: claims.sub,
+      });
+      return listFamilyMembersForFlat(claims.tenantId, membership.flatId);
+    }
     return listFamilyMembers(claims.tenantId, params.id);
   })
   .patch("/:id/family/:familyId", async ({ auth, params, body }) => {
@@ -453,6 +524,15 @@ export const adminResidentRoutes = new Elysia({ prefix: "/v1/admin/residents" })
         updatedBy: claims.sub,
       })
       .where(eq(residentFamilyMembers.id, params.familyId));
+    const membership = await getResidentRow(claims.tenantId, params.id);
+    if (membership.flatId) {
+      await syncFlatAgeCountsFromHousehold({
+        tenantId: claims.tenantId,
+        flatId: membership.flatId,
+        actorUserId: claims.sub,
+      });
+      return listFamilyMembersForFlat(claims.tenantId, membership.flatId);
+    }
     return listFamilyMembers(claims.tenantId, params.id);
   })
   .delete("/:id/family/:familyId", async ({ auth, params }) => {
@@ -483,6 +563,15 @@ export const adminResidentRoutes = new Elysia({ prefix: "/v1/admin/residents" })
       message: `Removed family member ${existing.name}`,
       meta: { familyMemberId: params.familyId },
     });
+    const membership = await getResidentRow(claims.tenantId, params.id);
+    if (membership.flatId) {
+      await syncFlatAgeCountsFromHousehold({
+        tenantId: claims.tenantId,
+        flatId: membership.flatId,
+        actorUserId: claims.sub,
+      });
+      return listFamilyMembersForFlat(claims.tenantId, membership.flatId);
+    }
     return listFamilyMembers(claims.tenantId, params.id);
   })
 

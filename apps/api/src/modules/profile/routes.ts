@@ -20,6 +20,7 @@ import { authPlugin, requireAuth } from "../../lib/auth-context";
 import {
   listDocuments,
   listFamilyMembers,
+  listVehiclesForFlat,
   parseCommunicationPreferences,
 } from "../residents/repository";
 import {
@@ -27,6 +28,12 @@ import {
   readDocumentFile,
   storeDocument,
 } from "../residents/documents";
+import {
+  healFlatAgeCountsIfEmpty,
+  listFamilyMembersForFlat,
+  resolveParkingSlotForFlat,
+  syncFlatParkingLabelFromInventory,
+} from "../residents/household-consistency";
 import { upsertProfile } from "./upsert-profile";
 import { applyResidentProfilePatch, vehicleCountsForFlat } from "./apply-patch";
 import { listResidentVehicles } from "../admin/onboard-resident";
@@ -130,15 +137,50 @@ export async function getProfileDto(
     : [];
 
   const [family, documents, vehicles] = await Promise.all([
-    membership ? listFamilyMembers(tenantId, membership.id) : Promise.resolve([]),
+    membership?.flatId
+      ? listFamilyMembersForFlat(tenantId, membership.flatId)
+      : membership
+        ? listFamilyMembers(tenantId, membership.id)
+        : Promise.resolve([]),
     membership ? listDocuments(tenantId, membership.id) : Promise.resolve([]),
-    listResidentVehicles(tenantId, userId),
+    membership?.flatId
+      ? listVehiclesForFlat(tenantId, membership.flatId)
+      : listResidentVehicles(tenantId, userId),
   ]);
   const vehicleCounts = flatRow
     ? await vehicleCountsForFlat(tenantId, flatRow.id)
     : { twoWheelerCount: 0, fourWheelerCount: 0 };
 
   const pendingChangeRequest = await findPendingChangeRequest(tenantId, userId);
+
+  let adultCount = flatRow ? Number(flatRow.adultCount ?? 0) : 0;
+  let childCount = flatRow ? Number(flatRow.childCount ?? 0) : 0;
+  let seniorCitizenCount = flatRow
+    ? Number(flatRow.seniorCitizenCount ?? 0)
+    : 0;
+  let parkingSlot = flatRow?.parkingSlot ?? null;
+  if (flatRow) {
+    const healed = await healFlatAgeCountsIfEmpty({
+      tenantId,
+      flatId: flatRow.id,
+      actorUserId: userId,
+      stored: { adultCount, childCount, seniorCitizenCount },
+    });
+    adultCount = healed.adultCount;
+    childCount = healed.childCount;
+    seniorCitizenCount = healed.seniorCitizenCount;
+    parkingSlot =
+      (await syncFlatParkingLabelFromInventory({
+        tenantId,
+        flatId: flatRow.id,
+        actorUserId: userId,
+      })) ??
+      (await resolveParkingSlotForFlat(
+        tenantId,
+        flatRow.id,
+        flatRow.parkingSlot,
+      ));
+  }
 
   return {
     userId,
@@ -180,11 +222,11 @@ export async function getProfileDto(
           wingName: flatRow.wingName ?? null,
           buildingName: flatRow.buildingName ?? null,
           floor: flatRow.floor ?? null,
-          parkingSlot: flatRow.parkingSlot ?? null,
+          parkingSlot,
           pngGasConnection: Boolean(flatRow.pngGasConnection),
-          adultCount: Number(flatRow.adultCount ?? 0),
-          childCount: Number(flatRow.childCount ?? 0),
-          seniorCitizenCount: Number(flatRow.seniorCitizenCount ?? 0),
+          adultCount,
+          childCount,
+          seniorCitizenCount,
           twoWheelerCount: vehicleCounts.twoWheelerCount,
           fourWheelerCount: vehicleCounts.fourWheelerCount,
           isOwner: membership?.residentType === "owner",

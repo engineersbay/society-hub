@@ -27,7 +27,9 @@ import {
   ShTabs,
   VERIFICATION_STATUS_LABELS,
   formatDateOfBirth,
+  formatStoredParkingLabel,
   householdSubmitLabel,
+  matchParkingRow,
   preferredParkingKind,
   residentStatusBadgeClass,
   verificationBadgeClass,
@@ -196,14 +198,22 @@ export function AccountPage() {
   useEffect(() => {
     const selected = profile?.flat;
     if (!selected) return;
-    const assigned =
-      parkings.find((p) => p.flatId === selected.id) ??
-      parkings.find((p) => p.slotNumber === selected.parkingSlot);
-    const nextSlotId = assigned?.id ?? "";
+    const proposed = profile?.pendingChangeRequest?.proposed ?? null;
+    const proposedSlotId =
+      typeof proposed?.parkingSlotId === "string" ? proposed.parkingSlotId : null;
+    const proposedSlot =
+      typeof proposed?.parkingSlot === "string" ? proposed.parkingSlot : null;
+    // Prefer pending proposal so Save does not look like it vanished (FR-RES-3b).
+    const assigned = matchParkingRow(parkings, {
+      flatId: selected.id,
+      parkingSlot: proposedSlot ?? selected.parkingSlot,
+      parkingSlotId: proposedSlotId,
+    });
+    const nextSlotId = assigned?.id ?? proposedSlotId ?? "";
     setParkingKind(preferredParkingKind(parkings, assigned, selected.id, nextSlotId));
-    setParkingSlot(assigned?.slotNumber ?? selected.parkingSlot ?? "");
+    setParkingSlot(assigned?.slotNumber ?? proposedSlot ?? selected.parkingSlot ?? "");
     setParkingSlotId(nextSlotId);
-  }, [profile?.flat, parkings]);
+  }, [profile?.flat, profile?.pendingChangeRequest, parkings]);
 
   async function saveFamilyMember(draft: {
     userId?: string;
@@ -516,7 +526,7 @@ export function AccountPage() {
                     Parking
                   </dt>
                   <dd className="font-medium" data-testid="account-parking">
-                    {flat.parkingSlot ?? "—"}
+                    {formatStoredParkingLabel(flat.parkingSlot)}
                   </dd>
                 </div>
                 <div>
@@ -983,13 +993,17 @@ export function AccountPage() {
         ) : null}
 
         {section === "household" && profileMessage ? (
-          <p className="mt-2 text-sm text-[var(--leaf)]">{profileMessage}</p>
+          <p className="mt-2 text-sm text-[var(--success)]" data-testid="account-profile-message">
+            {profileMessage}
+          </p>
         ) : null}
         {section === "household" && profileError ? (
           <p className="mt-2 text-sm text-[var(--danger)]">{profileError}</p>
         ) : null}
         {section === "flat" && profileMessage ? (
-          <p className="mt-2 text-sm text-[var(--leaf)]">{profileMessage}</p>
+          <p className="mt-2 text-sm text-[var(--success)]" data-testid="account-profile-message">
+            {profileMessage}
+          </p>
         ) : null}
         {section === "flat" && profileError ? (
           <p className="mt-2 text-sm text-[var(--danger)]">{profileError}</p>

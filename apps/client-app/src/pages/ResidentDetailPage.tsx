@@ -32,6 +32,7 @@ import {
   flatLabel,
   formatDateOfBirth,
   occupancyPeriod,
+  formatStoredParkingLabel,
   parkingKindOf,
   residentStatusBadgeClass,
   verificationBadgeClass,
@@ -868,7 +869,7 @@ function FlatRegistrySection({
             </ShDetailItem>
             <ShDetailItem label="Floor">{resident.flat?.floor ?? "—"}</ShDetailItem>
             <ShDetailItem label="Parking">
-              {resident.flat?.parkingSlot ?? "—"}
+              {formatStoredParkingLabel(resident.flat?.parkingSlot)}
             </ShDetailItem>
             <ShDetailItem label="PNG gas">
               {resident.pngGasConnection == null
@@ -1005,7 +1006,7 @@ function VehiclesTab({
   return (
     <ShSection
       title="Vehicles"
-      description="Vehicles registered for this person. Staff edits apply immediately."
+      description="Vehicles for this flat (same list as Account). Staff edits apply immediately."
       testId="resident-vehicles"
     >
       {!editing ? (

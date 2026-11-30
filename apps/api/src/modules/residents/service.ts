@@ -13,7 +13,7 @@ import {
 import {
   assertHouseholdVehicleQuota,
   primaryVehicleNumber,
-  replaceResidentVehicles,
+  replaceFlatHouseholdVehicles,
 } from "../admin/onboard-resident";
 import { upsertProfile } from "../profile/upsert-profile";
 import { getResidentRow } from "./repository";
@@ -317,8 +317,9 @@ export async function updateResident(opts: {
       userId: row.userId,
       incoming,
     });
-    await replaceResidentVehicles({
+    await replaceFlatHouseholdVehicles({
       tenantId: opts.tenantId,
+      flatId: row.flatId,
       userId: row.userId,
       actorUserId: opts.actorUserId,
       vehicles: incoming,

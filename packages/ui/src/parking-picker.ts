@@ -16,9 +16,98 @@ export function parkingKindLabel(kind: ParkingKind): string {
 export function parkingSlotLabel(
   slot: Pick<ParkingRow, "kind" | "wing" | "slotNumber">,
 ): string {
+  // Prefix "Lot" so puzzle labels (C · 304) are not mistaken for flat numbers (C-1302).
   return parkingKindOf(slot) === "puzzle"
-    ? `${slot.wing?.trim() || "—"} · ${slot.slotNumber}`
-    : slot.slotNumber;
+    ? `Lot ${slot.wing?.trim() || "—"} · ${slot.slotNumber}`
+    : `Lot ${slot.slotNumber}`;
+}
+
+/** Parse stored labels like `C-304`, `C · 304`, `A 101`, or bare `304`. */
+export function parseStoredParkingLabel(raw: string | null | undefined): {
+  wing: string | null;
+  slotNumber: string;
+} | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  const dashed = trimmed.match(/^([A-Za-z]+)\s*[-/·.]\s*(.+)$/);
+  if (dashed) {
+    return {
+      wing: dashed[1]!.toUpperCase(),
+      slotNumber: dashed[2]!.replace(/^[·.\s]+/, "").trim(),
+    };
+  }
+  const spaced = trimmed.match(/^([A-Za-z]+)\s+(\S.+)$/);
+  if (spaced) {
+    return {
+      wing: spaced[1]!.toUpperCase(),
+      slotNumber: spaced[2]!.replace(/^[·.\s]+/, "").trim(),
+    };
+  }
+  return { wing: null, slotNumber: trimmed };
+}
+
+/** Resolve a parking row from flat assignment, label (`C-304`), or slot id. */
+export function matchParkingRow<T extends ParkingRow>(
+  slots: T[],
+  opts: {
+    flatId?: string | null;
+    parkingSlot?: string | null;
+    parkingSlotId?: string | null;
+  },
+): T | undefined {
+  const byId = opts.parkingSlotId?.trim();
+  if (byId) {
+    const hit = slots.find((p) => p.id === byId);
+    if (hit) return hit;
+  }
+  const flatId = opts.flatId?.trim();
+  if (flatId) {
+    const hit = slots.find((p) => p.flatId === flatId);
+    if (hit) return hit;
+  }
+  const parsed = parseStoredParkingLabel(opts.parkingSlot);
+  if (!parsed) return undefined;
+  const number = parsed.slotNumber.toLowerCase();
+  if (parsed.wing) {
+    const wing = parsed.wing.toUpperCase();
+    return slots.find(
+      (p) =>
+        p.slotNumber.trim().toLowerCase() === number &&
+        (p.wing ?? "").trim().toUpperCase() === wing,
+    );
+  }
+  return (
+    slots.find((p) => p.slotNumber.trim().toLowerCase() === number) ??
+    slots.find(
+      (p) =>
+        canonicalSlotKey(p) === opts.parkingSlot?.trim().toUpperCase(),
+    )
+  );
+}
+
+function canonicalSlotKey(slot: ParkingRow): string {
+  if (parkingKindOf(slot) === "puzzle" && slot.wing?.trim()) {
+    return `${slot.wing.trim().toUpperCase()}-${slot.slotNumber.trim()}`;
+  }
+  return slot.slotNumber.trim().toUpperCase();
+}
+
+/** Display helper for denormalized `flats.parking_slot` strings (`C-304`, `304`, `A 101`). */
+export function formatStoredParkingLabel(raw: string | null | undefined): string {
+  const parsed = parseStoredParkingLabel(raw);
+  if (!parsed) return "—";
+  if (parsed.wing) {
+    return parkingSlotLabel({
+      kind: "puzzle",
+      wing: parsed.wing,
+      slotNumber: parsed.slotNumber.replace(/^[·.\s]+/, "").trim(),
+    });
+  }
+  return parkingSlotLabel({
+    kind: "open",
+    wing: null,
+    slotNumber: parsed.slotNumber,
+  });
 }
 
 export function isParkingAssignable(
