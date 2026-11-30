@@ -3,9 +3,11 @@ import {
   assignableParkingSlots,
   compareParkingSlots,
   formatStoredParkingLabel,
+  groupParkingOptions,
   matchParkingRow,
   parkingKindOf,
   parkingNumberHint,
+  parkingOptionLabel,
   parkingSlotLabel,
   preferredParkingKind,
 } from "./parking-picker";
@@ -48,6 +50,51 @@ describe("parking-picker", () => {
     expect(formatStoredParkingLabel("C-304")).toBe("Lot C · 304");
     expect(formatStoredParkingLabel("12")).toBe("Lot 12");
     expect(formatStoredParkingLabel(null)).toBe("—");
+    expect(parkingOptionLabel(puzzleTaken, { scopedWing: "A" })).toBe("101");
+    expect(parkingOptionLabel(puzzleTaken, { scopedWing: "B" })).toBe(
+      "Lot A · 101",
+    );
+  });
+
+  test("groups wing-scoped lots by hundreds for shorter menus", () => {
+    const rows = [
+      {
+        id: "c-101",
+        kind: "puzzle" as const,
+        wing: "C",
+        slotNumber: "101",
+        flatId: null,
+        flatNumber: null,
+      },
+      {
+        id: "c-304",
+        kind: "puzzle" as const,
+        wing: "C",
+        slotNumber: "304",
+        flatId: null,
+        flatNumber: null,
+      },
+      {
+        id: "c-502",
+        kind: "puzzle" as const,
+        wing: "C",
+        slotNumber: "502",
+        flatId: null,
+        flatNumber: null,
+      },
+    ];
+    const groups = groupParkingOptions(rows, { scopedWing: "C" });
+    expect(groups.map((g) => g.label)).toEqual([
+      "Wing C · 100s",
+      "Wing C · 300s",
+      "Wing C · 500s",
+    ]);
+    expect(groups[1]!.slots.map((s) => s.slotNumber)).toEqual(["304"]);
+    expect(groupParkingOptions([])).toEqual([]);
+    const multi = groupParkingOptions([puzzleTaken, openFree, ...rows]);
+    expect(multi.some((g) => g.label === "Wing A")).toBe(true);
+    expect(multi.some((g) => g.label === "Open lots")).toBe(true);
+    expect(multi.some((g) => g.label === "Wing C")).toBe(true);
   });
 
   test("matches C-304 label and pending slot id to inventory rows", () => {

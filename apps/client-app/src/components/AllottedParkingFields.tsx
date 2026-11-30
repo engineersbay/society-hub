@@ -2,9 +2,10 @@ import type { ParkingKind, ParkingSlotDto } from "@society-hub/types";
 import {
   ShField,
   assignableParkingSlots,
+  groupParkingOptions,
   otherAssignedParkingSlots,
   parkingNumberHint,
-  parkingSlotLabel,
+  parkingOptionLabel,
 } from "@society-hub/ui";
 
 type Props = {
@@ -13,7 +14,7 @@ type Props = {
   parkingSlot: string;
   parkingSlotId: string;
   flatId: string;
-  /** When set, free puzzle lots outside this wing are hidden (resident-friendly). */
+  /** When set, free puzzle lots outside this wing are hidden (resident Account). */
   wing?: string | null;
   /** Staff onboard can show taken lots as disabled; resident Account should not. */
   showOtherAssigned?: boolean;
@@ -35,6 +36,7 @@ export function AllottedParkingFields({
   onSlotChange,
 }: Props) {
   const scope = { wing };
+  const scopedWing = parkingKind === "puzzle" ? wing : null;
   const hint = parkingNumberHint(
     parkings,
     parkingKind,
@@ -54,6 +56,8 @@ export function AllottedParkingFields({
   const others = showOtherAssigned
     ? otherAssignedParkingSlots(parkings, parkingKind, flatId, parkingSlotId)
     : [];
+  const groups = groupParkingOptions(assignable, { scopedWing });
+  const otherGroups = groupParkingOptions(others, { scopedWing: null });
 
   return (
     <fieldset className="sh-span-2" data-testid={`${testIdPrefix}-allotted-parking`}>
@@ -82,7 +86,14 @@ export function AllottedParkingFields({
               <option value="open">Open</option>
             </select>
           </ShField>
-          <ShField label="Parking number" htmlFor={slotId}>
+          <ShField
+            label={
+              scopedWing
+                ? `Parking number (${scopedWing} wing)`
+                : "Parking number"
+            }
+            htmlFor={slotId}
+          >
             <select
               id={slotId}
               data-testid={slotId}
@@ -97,16 +108,24 @@ export function AllottedParkingFields({
               }}
             >
               <option value="">None</option>
-              {assignable.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {parkingSlotLabel(p)}
-                </option>
+              {groups.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.slots.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {parkingOptionLabel(p, { scopedWing })}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-              {others.map((p) => (
-                <option key={p.id} value={p.id} disabled>
-                  {parkingSlotLabel(p)}
-                  {p.flatNumber ? ` · assigned to ${p.flatNumber}` : " · assigned"}
-                </option>
+              {otherGroups.map((group) => (
+                <optgroup key={`taken-${group.label}`} label={`${group.label} · taken`}>
+                  {group.slots.map((p) => (
+                    <option key={p.id} value={p.id} disabled>
+                      {parkingOptionLabel(p)}
+                      {p.flatNumber ? ` · Flat ${p.flatNumber}` : " · assigned"}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </ShField>
@@ -127,9 +146,10 @@ export function AllottedParkingFields({
         <p className="mt-2 text-xs text-black/55" data-testid={`${testIdPrefix}-parking-hint`}>
           {hint}
         </p>
-      ) : wing && parkingKind === "puzzle" ? (
+      ) : scopedWing ? (
         <p className="mt-2 text-xs text-black/55" data-testid={`${testIdPrefix}-parking-hint`}>
-          Showing free {wing} wing lots plus any lot already on this flat.
+          Showing free {scopedWing} wing lots for your flat. Lots in other wings (A, B, D)
+          are assigned by society staff from Admin.
         </p>
       ) : null}
     </fieldset>

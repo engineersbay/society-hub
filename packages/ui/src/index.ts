@@ -88,6 +88,8 @@ export {
   parkingKindOf,
   parkingNumberHint,
   parkingSlotLabel,
+  parkingOptionLabel,
+  groupParkingOptions,
   formatStoredParkingLabel,
   matchParkingRow,
   parseStoredParkingLabel,
