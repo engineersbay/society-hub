@@ -68,6 +68,56 @@ describe("parking-picker", () => {
       matchParkingRow(rows, { parkingSlotId: "lot-304", parkingSlot: "304" })?.id,
     ).toBe("lot-304");
     expect(matchParkingRow(rows, { parkingSlot: "A-101" })?.id).toBe("puz-1");
+    expect(matchParkingRow(rows, { parkingSlot: "A 101" })?.id).toBe("puz-1");
+    expect(matchParkingRow(rows, { parkingSlot: "12" })?.id).toBe("open-1");
+    expect(matchParkingRow(rows, { parkingSlot: null })).toBeUndefined();
+    expect(formatStoredParkingLabel("A 101")).toBe("Lot A · 101");
+    expect(formatStoredParkingLabel("C · 304")).toBe("Lot C · 304");
+    // Wrong id + bare number that only matches via canonical key on open lots.
+    expect(
+      matchParkingRow(rows, {
+        parkingSlotId: "missing",
+        parkingSlot: "12",
+      })?.id,
+    ).toBe("open-1");
+  });
+
+  test("prefers puzzle when free puzzle lots exist and no assignment", () => {
+    const freePuzzle = {
+      id: "puz-free",
+      kind: "puzzle" as const,
+      wing: "B",
+      slotNumber: "501",
+      flatId: null,
+      flatNumber: null,
+    };
+    expect(preferredParkingKind([freePuzzle], undefined, "flat-1", "")).toBe(
+      "puzzle",
+    );
+  });
+
+  test("hints when the other kind exists but has no free lots", () => {
+    expect(parkingNumberHint([puzzleTaken], "open", "flat-1", "")).toContain(
+      "Switch Parking type to see Puzzle",
+    );
+    expect(
+      parkingNumberHint(
+        [
+          puzzleTaken,
+          {
+            id: "open-taken",
+            kind: "open" as const,
+            wing: null,
+            slotNumber: "99",
+            flatId: "other",
+            flatNumber: "9",
+          },
+        ],
+        "puzzle",
+        "flat-1",
+        "",
+      ),
+    ).toContain("Clear a lot in Manage");
   });
 
   test("hides lots already assigned to another flat", () => {

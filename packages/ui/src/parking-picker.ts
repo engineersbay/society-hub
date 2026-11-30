@@ -33,14 +33,14 @@ export function parseStoredParkingLabel(raw: string | null | undefined): {
   if (dashed) {
     return {
       wing: dashed[1]!.toUpperCase(),
-      slotNumber: dashed[2]!.trim(),
+      slotNumber: dashed[2]!.replace(/^[·.\s]+/, "").trim(),
     };
   }
   const spaced = trimmed.match(/^([A-Za-z]+)\s+(\S.+)$/);
   if (spaced) {
     return {
       wing: spaced[1]!.toUpperCase(),
-      slotNumber: spaced[2]!.trim(),
+      slotNumber: spaced[2]!.replace(/^[·.\s]+/, "").trim(),
     };
   }
   return { wing: null, slotNumber: trimmed };
@@ -94,25 +94,20 @@ function canonicalSlotKey(slot: ParkingRow): string {
 
 /** Display helper for denormalized `flats.parking_slot` strings (`C-304`, `304`, `A 101`). */
 export function formatStoredParkingLabel(raw: string | null | undefined): string {
-  const trimmed = raw?.trim();
-  if (!trimmed) return "—";
-  const dashed = trimmed.match(/^([A-Za-z]+)\s*[-/]\s*(.+)$/);
-  if (dashed) {
+  const parsed = parseStoredParkingLabel(raw);
+  if (!parsed) return "—";
+  if (parsed.wing) {
     return parkingSlotLabel({
       kind: "puzzle",
-      wing: dashed[1]!.toUpperCase(),
-      slotNumber: dashed[2]!.trim(),
+      wing: parsed.wing,
+      slotNumber: parsed.slotNumber.replace(/^[·.\s]+/, "").trim(),
     });
   }
-  const spaced = trimmed.match(/^([A-Za-z]+)\s+(\S.+)$/);
-  if (spaced) {
-    return parkingSlotLabel({
-      kind: "puzzle",
-      wing: spaced[1]!.toUpperCase(),
-      slotNumber: spaced[2]!.trim(),
-    });
-  }
-  return parkingSlotLabel({ kind: "open", wing: null, slotNumber: trimmed });
+  return parkingSlotLabel({
+    kind: "open",
+    wing: null,
+    slotNumber: parsed.slotNumber,
+  });
 }
 
 export function isParkingAssignable(
