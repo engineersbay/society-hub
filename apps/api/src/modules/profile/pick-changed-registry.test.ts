@@ -52,4 +52,19 @@ describe("pickChangedRegistry", () => {
 
     expect(changed).toEqual({ pngGasConnection: false });
   });
+
+  test("drops parking label drift when parking lot id is unchanged", () => {
+    const changed = pickChangedRegistry(
+      {
+        parkingSlot: "304",
+        parkingSlotId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      },
+      {
+        parkingSlot: "C-304",
+        parkingSlotId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      },
+    );
+
+    expect(changed).toEqual({});
+  });
 });
