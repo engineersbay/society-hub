@@ -129,6 +129,10 @@ export type FlatDto = {
   adultCount?: number;
   childCount?: number;
   seniorCitizenCount?: number;
+  /** Monthly maintenance in paise; null when not configured. */
+  maintenancePaise?: number | null;
+  /** Inclusive YYYY-MM prepaid through. */
+  maintenancePaidThroughYm?: string | null;
   details?: Record<string, string> | null;
 };
 
@@ -472,6 +476,8 @@ export type FlatDetailDto = {
   adultCount: number;
   childCount: number;
   seniorCitizenCount: number;
+  maintenancePaise: number | null;
+  maintenancePaidThroughYm: string | null;
   occupancyStatus: FlatOccupancyStatus;
   primaryOwner: FlatOccupantDto | null;
   /** Owner emergency / alternate contact (name · phone when set). */
@@ -592,6 +598,8 @@ export type ResidentProfileDto = {
     seniorCitizenCount: number;
     twoWheelerCount: number;
     fourWheelerCount: number;
+    maintenancePaise: number | null;
+    maintenancePaidThroughYm: string | null;
     isOwner: boolean;
   } | null;
   /** Latest pending registry change for this user, if any. */
@@ -656,6 +664,8 @@ export type BillDto = {
   status: BillStatus;
   notes: string | null;
   createdAt: string;
+  /** Advance maintenance covers through this YYYY-MM when paid. */
+  coversThroughYm?: string | null;
   /** Null for maintenance; set when the bill belongs to a fund collection. */
   collectionId?: string | null;
   collectionTitle?: string | null;

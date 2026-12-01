@@ -117,6 +117,7 @@ export function AccountPage() {
   const [emergencyContact, setEmergencyContact] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState<string | null>(null);
   const [pngGasConnection, setPngGasConnection] = useState(false);
+  const [maintenanceRupees, setMaintenanceRupees] = useState("");
   const [adultCount, setAdultCount] = useState("0");
   const [childCount, setChildCount] = useState("0");
   const [seniorCitizenCount, setSeniorCitizenCount] = useState("0");
@@ -152,6 +153,11 @@ export function AccountPage() {
     setAdultCount(String(next.flat?.adultCount ?? 0));
     setChildCount(String(next.flat?.childCount ?? 0));
     setSeniorCitizenCount(String(next.flat?.seniorCitizenCount ?? 0));
+    setMaintenanceRupees(
+      next.flat?.maintenancePaise != null
+        ? String(next.flat.maintenancePaise / 100)
+        : "",
+    );
     const vehicles = next.vehicles ?? [];
     if (vehicles.length === 0 && next.vehicleNumber) {
       setTwoWheelers([]);
@@ -339,6 +345,19 @@ export function AccountPage() {
             "Extra vehicles are saved as extra parking. They are still registered with the society.",
           );
         }
+        const maintTrim = maintenanceRupees.trim();
+        const maintenancePaise = maintTrim
+          ? Math.round(Number(maintTrim) * 100)
+          : undefined;
+        if (
+          maintTrim &&
+          (!Number.isFinite(maintenancePaise) ||
+            !maintenancePaise ||
+            maintenancePaise < 1)
+        ) {
+          setProfileError("Enter a valid monthly maintenance amount.");
+          return;
+        }
         const next = await client.updateProfile({
           emergencyContact: emergencyContact || null,
           dateOfBirth,
@@ -348,6 +367,7 @@ export function AccountPage() {
           seniorCitizenCount: Number(seniorCitizenCount) || 0,
           parkingSlot: parkingSlot.trim() || null,
           parkingSlotId: parkingSlotId || null,
+          ...(maintenancePaise != null ? { maintenancePaise } : {}),
           vehicles,
           communicationPreferences: prefs ?? undefined,
         });
@@ -535,6 +555,24 @@ export function AccountPage() {
                   </dt>
                   <dd className="font-medium" data-testid="account-png">
                     {flat.pngGasConnection ? "Taken" : "Not taken"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-black/40">
+                    Monthly maintenance
+                  </dt>
+                  <dd className="font-medium" data-testid="account-maintenance">
+                    {flat.maintenancePaise != null
+                      ? `₹${(flat.maintenancePaise / 100).toFixed(0)}`
+                      : "Not set"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-black/40">
+                    Prepaid through
+                  </dt>
+                  <dd className="font-medium" data-testid="account-paid-through">
+                    {flat.maintenancePaidThroughYm ?? "—"}
                   </dd>
                 </div>
                 <div className="col-span-2">
@@ -828,6 +866,27 @@ export function AccountPage() {
                   onChange={setPngGasConnection}
                 />
               )}
+              {flat && flat.isOwner && tab === "owner" ? (
+                <ShField
+                  label="Monthly maintenance (₹)"
+                  htmlFor="account-maintenance"
+                >
+                  <input
+                    id="account-maintenance"
+                    className="input"
+                    type="number"
+                    min={1}
+                    step="1"
+                    value={maintenanceRupees}
+                    onChange={(e) => setMaintenanceRupees(e.target.value)}
+                    placeholder="e.g. 2500"
+                    data-testid="account-maintenance-input"
+                  />
+                  <p className="mt-1 text-xs text-black/45">
+                    Changes go for society office approval.
+                  </p>
+                </ShField>
+              ) : null}
               {!flat && (
                 <p className="sh-span-2 text-sm text-black/55">
                   PNG, family counts, parking, and vehicles can be updated after an admin

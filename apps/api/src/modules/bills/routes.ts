@@ -1,7 +1,11 @@
 import { Elysia } from "elysia";
 import { and, count, desc, eq, isNull } from "drizzle-orm";
 import type { BillDto, BillLineItemDto, BillResidentDto, PaymentDto } from "@society-hub/types";
-import { generateBillsSchema, listQuerySchema } from "@society-hub/validation";
+import {
+  createAdvanceMaintenanceSchema,
+  generateBillsSchema,
+  listQuerySchema,
+} from "@society-hub/validation";
 import { db } from "../../db/client";
 import { billLineItems, bills, flats, fundCollections, payments } from "../../db/schema";
 import { toApiIsoDateTime } from "../../lib/api-datetime";
@@ -17,6 +21,8 @@ import {
 } from "../../lib/auth-context";
 import { generateReceiptNumber, toPaymentDto } from "../payments/routes";
 import { listFlatOccupants } from "../residents/repository";
+import { applyBillPrepaidCoverage } from "./apply-prepaid";
+import { addMonthsYm, isPeriodCoveredByPrepaid } from "./period";
 
 function toBillResident(o: {
   userId: string;
@@ -69,6 +75,7 @@ function toBillDto(
     status: row.status,
     notes: row.notes,
     createdAt: toApiIsoDateTime(row.createdAt),
+    coversThroughYm: row.coversThroughYm ?? null,
     collectionId: row.collectionId ?? null,
     collectionTitle: collectionTitle ?? null,
     ...(detail
@@ -186,6 +193,9 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
     const claims = requireAuth(auth);
     requireSocietyStaff(claims);
     const parsed = generateBillsSchema.parse(body);
+    const useFlatMaintenance =
+      parsed.useFlatMaintenance ??
+      /maintenance/i.test(parsed.reason);
 
     let flatRows = await db
       .select()
@@ -217,8 +227,24 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
     const notes = parsed.notes?.trim() ? parsed.notes.trim() : null;
 
     let created = 0;
+    let skippedPrepaid = 0;
+    let skippedNoAmount = 0;
     for (const flat of flatRows) {
       if (already.has(flat.id)) continue;
+      if (
+        useFlatMaintenance &&
+        isPeriodCoveredByPrepaid(parsed.periodYm, flat.maintenancePaidThroughYm)
+      ) {
+        skippedPrepaid += 1;
+        continue;
+      }
+      const amountPaise = useFlatMaintenance
+        ? (flat.maintenancePaise ?? parsed.amountPaise ?? null)
+        : (parsed.amountPaise ?? flat.maintenancePaise ?? null);
+      if (!amountPaise || amountPaise < 1) {
+        skippedNoAmount += 1;
+        continue;
+      }
       const billId = crypto.randomUUID();
       await db.insert(bills).values({
         id: billId,
@@ -226,7 +252,7 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
         flatId: flat.id,
         collectionId: null,
         periodYm: parsed.periodYm,
-        amountPaise: parsed.amountPaise,
+        amountPaise,
         status: "issued",
         notes,
         createdBy: claims.sub,
@@ -237,11 +263,19 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
         tenantId: claims.tenantId,
         billId,
         label: lineLabel,
-        amountPaise: parsed.amountPaise,
+        amountPaise,
         createdBy: claims.sub,
         updatedBy: claims.sub,
       });
       created += 1;
+    }
+
+    if (created === 0 && skippedNoAmount > 0 && skippedPrepaid === 0) {
+      throw new AppError(
+        400,
+        "no_maintenance_amount",
+        "Set maintenance ₹ on flats (or enter a fallback amount) before generating bills.",
+      );
     }
 
     await recordAudit({
@@ -252,14 +286,90 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
       entityId: parsed.periodYm,
       meta: {
         periodYm: parsed.periodYm,
-        amountPaise: parsed.amountPaise,
+        amountPaise: parsed.amountPaise ?? null,
         reason: parsed.reason,
         created,
+        skippedPrepaid,
+        skippedNoAmount,
         flatCount: flatRows.length,
       },
     });
 
-    return { created };
+    return { created, skippedPrepaid, skippedNoAmount };
+  })
+  .post("/advance", async ({ auth, body }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    const parsed = createAdvanceMaintenanceSchema.parse(body);
+    const startYm =
+      parsed.startYm ?? new Date().toISOString().slice(0, 7);
+    const coversThroughYm = addMonthsYm(startYm, parsed.months - 1);
+
+    const [flat] = await db
+      .select()
+      .from(flats)
+      .where(
+        and(
+          eq(flats.id, parsed.flatId),
+          eq(flats.tenantId, claims.tenantId),
+          eq(flats.isDeleted, false),
+        ),
+      )
+      .limit(1);
+    if (!flat) throw new AppError(404, "not_found", "Flat not found");
+    if (!flat.maintenancePaise || flat.maintenancePaise < 1) {
+      throw new AppError(
+        400,
+        "no_maintenance_amount",
+        "Set this flat's monthly maintenance ₹ before creating an advance bill.",
+      );
+    }
+
+    const amountPaise = flat.maintenancePaise * parsed.months;
+    const notes =
+      parsed.notes?.trim() ||
+      `Advance maintenance · ${startYm} – ${coversThroughYm} (${parsed.months} months)`;
+    const billId = crypto.randomUUID();
+    await db.insert(bills).values({
+      id: billId,
+      tenantId: claims.tenantId,
+      flatId: flat.id,
+      collectionId: null,
+      periodYm: startYm,
+      amountPaise,
+      coversThroughYm,
+      status: "issued",
+      notes,
+      createdBy: claims.sub,
+      updatedBy: claims.sub,
+    });
+    await db.insert(billLineItems).values({
+      id: crypto.randomUUID(),
+      tenantId: claims.tenantId,
+      billId,
+      label: `Advance maintenance × ${parsed.months} months`,
+      amountPaise,
+      createdBy: claims.sub,
+      updatedBy: claims.sub,
+    });
+
+    await recordAudit({
+      tenantId: claims.tenantId,
+      actorUserId: claims.sub,
+      action: "bill.advance_created",
+      entityType: "bill",
+      entityId: billId,
+      meta: {
+        flatId: flat.id,
+        months: parsed.months,
+        startYm,
+        coversThroughYm,
+        amountPaise,
+      },
+    });
+
+    const { bill } = await loadBillWithFlat(billId, claims.tenantId);
+    return toBillDto(bill, flat.number);
   })
   .get("/:id", async ({ auth, params }) => {
     const claims = requireAuth(auth);
@@ -361,6 +471,11 @@ export const billRoutes = new Elysia({ prefix: "/v1/bills" })
       .update(bills)
       .set({ status: "paid", updatedBy: claims.sub })
       .where(eq(bills.id, bill.id));
+    await applyBillPrepaidCoverage({
+      tenantId: claims.tenantId,
+      billId: bill.id,
+      actorUserId: claims.sub,
+    });
 
     await recordAudit({
       tenantId: claims.tenantId,

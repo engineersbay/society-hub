@@ -44,6 +44,7 @@ const REGISTRY_KEYS: (keyof ProfilePatch)[] = [
   "seniorCitizenCount",
   "parkingSlot",
   "parkingSlotId",
+  "maintenancePaise",
 ];
 
 export function splitProfilePatch(patch: ProfilePatch): {
@@ -141,6 +142,7 @@ export async function assertRegistryPatchValid(
     registry.seniorCitizenCount !== undefined ||
     registry.parkingSlot !== undefined ||
     registry.parkingSlotId !== undefined ||
+    registry.maintenancePaise !== undefined ||
     registry.vehicles !== undefined;
 
   const membership = await findLiveMembership(tenantId, userId);
@@ -333,6 +335,7 @@ async function currentSnapshotForProposed(
       "seniorCitizenCount",
       "parkingSlot",
       "parkingSlotId",
+      "maintenancePaise",
     ].includes(k),
   );
   const needsVehicles = keys.includes("vehicles");
@@ -391,6 +394,7 @@ async function currentSnapshotForProposed(
             childCount: flats.childCount,
             seniorCitizenCount: flats.seniorCitizenCount,
             parkingSlot: flats.parkingSlot,
+            maintenancePaise: flats.maintenancePaise,
           })
           .from(flats)
           .where(and(eq(flats.id, membership.flatId), eq(flats.isDeleted, false)))
@@ -435,6 +439,8 @@ async function currentSnapshotForProposed(
       current.seniorCitizenCount = Number(flat?.seniorCitizenCount ?? 0);
     else if (key === "parkingSlot") current.parkingSlot = flat?.parkingSlot ?? null;
     else if (key === "parkingSlotId") current.parkingSlotId = assignedLot?.id ?? null;
+    else if (key === "maintenancePaise")
+      current.maintenancePaise = flat?.maintenancePaise ?? null;
     else if (key === "vehicles") {
       current.vehicles = vehicles.map((v) => ({
         kind: v.kind,

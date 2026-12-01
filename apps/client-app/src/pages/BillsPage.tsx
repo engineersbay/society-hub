@@ -395,7 +395,7 @@ function StaffBillsView() {
 
   function openGenerate() {
     setPeriodYm(new Date().toISOString().slice(0, 7));
-    setAmount("2500");
+    setAmount("");
     setReason("Monthly maintenance");
     setCustomReason("");
     setNotes("");
@@ -405,6 +405,8 @@ function StaffBillsView() {
     setFormError(null);
     setShowGenerate(true);
   }
+
+  const isMonthlyMaintenance = reason === "Monthly maintenance";
 
   function toggleFlat(id: string) {
     setSelectedFlatIds((prev) =>
@@ -424,9 +426,19 @@ function StaffBillsView() {
       setFormError("Select at least one flat, or choose All flats.");
       return;
     }
-    const amountPaise = Math.round(Number(amount) * 100);
-    if (!Number.isFinite(amountPaise) || amountPaise < 1) {
-      setFormError("Enter an amount greater than zero.");
+    const amountTrim = amount.trim();
+    const amountPaise = amountTrim
+      ? Math.round(Number(amountTrim) * 100)
+      : undefined;
+    if (
+      amountTrim &&
+      (!Number.isFinite(amountPaise) || !amountPaise || amountPaise < 1)
+    ) {
+      setFormError("Enter an amount greater than zero, or leave blank for flat rates.");
+      return;
+    }
+    if (!isMonthlyMaintenance && (!amountPaise || amountPaise < 1)) {
+      setFormError("Enter an amount for this charge type.");
       return;
     }
     setBusy(true);
@@ -440,11 +452,19 @@ function StaffBillsView() {
         reason: resolvedReason,
         notes: notes.trim() || undefined,
         flatIds: flatScope === "selected" ? selectedFlatIds : undefined,
+        useFlatMaintenance: isMonthlyMaintenance,
       });
+      const parts = [`Generated ${res.created} bill(s) for ${periodYm}.`];
+      if (res.skippedPrepaid) {
+        parts.push(`${res.skippedPrepaid} skipped (prepaid).`);
+      }
+      if (res.skippedNoAmount) {
+        parts.push(`${res.skippedNoAmount} skipped (no maintenance ₹ set).`);
+      }
       setMessage(
-        res.created === 0
+        res.created === 0 && !res.skippedPrepaid && !res.skippedNoAmount
           ? `No new bills for ${periodYm} — selected flats may already have a bill this period.`
-          : `Generated ${res.created} bill(s) for ${periodYm}.`,
+          : parts.join(" "),
       );
       setShowGenerate(false);
       load();
@@ -461,9 +481,8 @@ function StaffBillsView() {
         <div className="max-w-xl">
           <h1 className="font-display text-2xl">Bills</h1>
           <p className="mt-1 text-sm text-black/55">
-            Issue monthly maintenance for every flat or selected flats. Open a row to see what was
-            charged, notes, and payment history. Residents pay via UPI/QR — you credit those under
-            Payments.
+            Monthly maintenance uses each flat’s configured ₹ (set on the flat). Prepaid flats are
+            skipped. Residents pay via UPI/QR — you credit those under Payments.
           </p>
         </div>
         <button
@@ -576,7 +595,11 @@ function StaffBillsView() {
                   />
                 </div>
                 <div>
-                  <label className="label" htmlFor="amount">Amount per flat (₹)</label>
+                  <label className="label" htmlFor="amount">
+                    {isMonthlyMaintenance
+                      ? "Fallback amount (₹, optional)"
+                      : "Amount per flat (₹)"}
+                  </label>
                   <input
                     id="amount"
                     className="input"
@@ -585,9 +608,18 @@ function StaffBillsView() {
                     step="0.01"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    required
+                    required={!isMonthlyMaintenance}
+                    placeholder={
+                      isMonthlyMaintenance ? "Uses each flat’s maintenance ₹" : undefined
+                    }
                     data-testid="bills-generate-amount"
                   />
+                  {isMonthlyMaintenance ? (
+                    <p className="mt-1 text-xs text-black/45">
+                      Leave blank to bill each flat’s own maintenance ₹. Fallback only for flats
+                      without a rate set.
+                    </p>
+                  ) : null}
                 </div>
               </div>
 

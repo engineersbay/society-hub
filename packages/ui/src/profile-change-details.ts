@@ -22,6 +22,7 @@ const FIELD_LABELS: Record<string, string> = {
   seniorCitizenCount: "Senior citizens",
   parkingSlot: "Parking slot",
   parkingSlotId: "Parking lot",
+  maintenancePaise: "Monthly maintenance ₹",
   phone: "Mobile",
   email: "Email",
   userId: "Member",
@@ -58,6 +59,12 @@ function formatVehicles(value: unknown): string {
 export function formatProposedValue(key: string, value: unknown): string {
   if (key === "vehicles") return formatVehicles(value);
   if (key === "pngGasConnection") return formatScalar(value);
+  if (key === "maintenancePaise") {
+    if (value === null || value === undefined || value === "") return "—";
+    const paise = Number(value);
+    if (!Number.isFinite(paise)) return formatScalar(value);
+    return `₹${(paise / 100).toFixed(0)}`;
+  }
   return formatScalar(value);
 }
 

@@ -18,6 +18,7 @@ const REGISTRY_KEYS: (keyof ProfilePatch)[] = [
   "seniorCitizenCount",
   "parkingSlot",
   "parkingSlotId",
+  "maintenancePaise",
 ];
 
 function vehicleSignatures(value: unknown): string[] {

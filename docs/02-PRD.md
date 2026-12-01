@@ -261,7 +261,11 @@ Staff attendance, CCTV requests, advanced vendor procurement, marketplace, AI as
 ### 7.7 Phase 2 — maintenance billing
 
 - FR-BIL-1: Treasurer generates bills per flat for a period with line items and due date.
-- FR-BIL-2: One open bill per flat/period (or explicit regenerate/void rules).
+- FR-BIL-1a: Each flat may store its own **monthly maintenance ₹** (`maintenance_paise`). Monthly generate uses that rate when available; staff may still supply a fallback amount for flats without a rate.
+- FR-BIL-1b: Flat owners propose maintenance ₹ via profile change request; Admin may set/edit it on the flat. Changes are audited.
+- FR-BIL-1c: Flats may be **prepaid** through a month (`maintenance_paid_through_ym`). Monthly generate **skips** flats already covered for that period.
+- FR-BIL-1d: Staff may create a single **advance** maintenance bill for 6 or 12 months (`POST /v1/bills/advance`). The bill amount = monthly ₹ × months; `covers_through_ym` records the last prepaid month. When that bill is paid/acknowledged, the flat’s `maintenance_paid_through_ym` advances (does not create six/twelve separate monthly bills).
+- FR-BIL-2: One open bill per flat/period (or explicit regenerate/void rules). Advance bills use `period_ym` = start month and `covers_through_ym` for the end month.
 - FR-BIL-3: Resident views current/past bills and statuses: Unpaid, Partial, Paid, Overdue.
 - FR-BIL-4: Treasurer views outstanding dues and defaulters (filter by wing/flat).
 - FR-BIL-5: Bill corrections/voids write audit logs.

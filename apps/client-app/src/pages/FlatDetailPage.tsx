@@ -422,6 +422,9 @@ function FlatOverviewSection({
   const [adults, setAdults] = useState(String(flat.adultCount));
   const [children, setChildren] = useState(String(flat.childCount));
   const [seniors, setSeniors] = useState(String(flat.seniorCitizenCount));
+  const [maintenanceRupees, setMaintenanceRupees] = useState(
+    flat.maintenancePaise != null ? String(flat.maintenancePaise / 100) : "",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -433,6 +436,9 @@ function FlatOverviewSection({
     setAdults(String(flat.adultCount));
     setChildren(String(flat.childCount));
     setSeniors(String(flat.seniorCitizenCount));
+    setMaintenanceRupees(
+      flat.maintenancePaise != null ? String(flat.maintenancePaise / 100) : "",
+    );
     setError(null);
     setEditing(true);
     void client.listParkings().then((rows) => {
@@ -456,6 +462,15 @@ function FlatOverviewSection({
     setError(null);
     onMessage(null);
     try {
+      const maintTrim = maintenanceRupees.trim();
+      const maintenancePaise = maintTrim
+        ? Math.round(Number(maintTrim) * 100)
+        : null;
+      if (maintTrim && (!Number.isFinite(maintenancePaise) || !maintenancePaise || maintenancePaise < 1)) {
+        setError("Enter a valid monthly maintenance amount.");
+        setBusy(false);
+        return;
+      }
       await client.updateFlatRegistry(flat.id, {
         floor: floor.trim() === "" ? null : Number(floor),
         parkingSlot: parkingSlot || null,
@@ -464,12 +479,33 @@ function FlatOverviewSection({
         adultCount: Number(adults) || 0,
         childCount: Number(children) || 0,
         seniorCitizenCount: Number(seniors) || 0,
+        maintenancePaise,
       });
       setEditing(false);
       onMessage("Flat details updated.");
       onChanged();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.body.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createAdvance(months: 6 | 12) {
+    setBusy(true);
+    setError(null);
+    onMessage(null);
+    try {
+      const bill = await client.createAdvanceMaintenance({
+        flatId: flat.id,
+        months,
+      });
+      onMessage(
+        `Advance bill created for ${months} months (₹${(bill.amountPaise / 100).toFixed(0)}). Resident can pay under Bills.`,
+      );
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Could not create advance");
     } finally {
       setBusy(false);
     }
@@ -499,6 +535,14 @@ function FlatOverviewSection({
             </ShDetailItem>
             <ShDetailItem label="PNG gas">
               {flat.pngGasConnection ? "Taken" : "Not taken"}
+            </ShDetailItem>
+            <ShDetailItem label="Monthly maintenance" testId="flat-maintenance">
+              {flat.maintenancePaise != null
+                ? `₹${(flat.maintenancePaise / 100).toFixed(0)}`
+                : "Not set"}
+            </ShDetailItem>
+            <ShDetailItem label="Prepaid through" testId="flat-paid-through">
+              {flat.maintenancePaidThroughYm ?? "—"}
             </ShDetailItem>
             <ShDetailItem label="Occupancy" testId="flat-occupancy">
               {OCCUPANCY_LABELS[flat.occupancyStatus]}
@@ -532,6 +576,26 @@ function FlatOverviewSection({
             <ShDetailItem label="Vehicles">{flat.vehicles.length}</ShDetailItem>
             <ShDetailItem label="Documents">{flat.documentCount}</ShDetailItem>
           </ShDetailGrid>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="flat-advance-6"
+              disabled={busy || !flat.maintenancePaise}
+              onClick={() => void createAdvance(6)}
+            >
+              Advance 6 months
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              data-testid="flat-advance-12"
+              disabled={busy || !flat.maintenancePaise}
+              onClick={() => void createAdvance(12)}
+            >
+              Advance 12 months
+            </button>
+          </div>
         </>
       ) : (
         <form className="space-y-3" onSubmit={save} data-testid="flat-overview-form">
@@ -584,6 +648,19 @@ function FlatOverviewSection({
               onChildrenChange={setChildren}
               onSeniorsChange={setSeniors}
             />
+            <ShField label="Monthly maintenance (₹)" htmlFor="flat-edit-maintenance">
+              <input
+                id="flat-edit-maintenance"
+                className="input"
+                type="number"
+                min={1}
+                step="1"
+                value={maintenanceRupees}
+                onChange={(e) => setMaintenanceRupees(e.target.value)}
+                placeholder="e.g. 2500"
+                data-testid="flat-edit-maintenance"
+              />
+            </ShField>
           </ShFormGrid>
           {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
           <div className="flex flex-wrap gap-2">
