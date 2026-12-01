@@ -9,7 +9,7 @@ import {
 } from "@society-hub/validation";
 import { env } from "../../config";
 import { db } from "../../db/client";
-import { bills, flats, payments, societies, users } from "../../db/schema";
+import { bills, flats, fundCollections, payments, societies, users } from "../../db/schema";
 import { AppError } from "../../lib/errors";
 import { recordAudit } from "../../lib/audit";
 import { notifyUser } from "../../lib/notify";
@@ -21,6 +21,7 @@ import {
   requireAuth,
   requireSocietyStaff,
 } from "../../lib/auth-context";
+import { resolveCollectionCollector } from "../funds/service";
 
 export function generateReceiptNumber() {
   return `RCPT-${Date.now().toString(36).toUpperCase()}`;
@@ -43,6 +44,8 @@ export function toPaymentDto(
       ? `${env.publicApiUrl}/v1/payments/${row.id}/proof`
       : null,
     reviewNote: row.reviewNote,
+    collectorId: row.collectorId,
+    collectorName: row.collectorName,
     createdAt: row.createdAt,
   };
 }
@@ -264,6 +267,28 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
       throw new AppError(400, "already_paid", "Bill is already paid");
     }
 
+    if (bill.collectionId) {
+      const [collection] = await db
+        .select()
+        .from(fundCollections)
+        .where(
+          and(
+            eq(fundCollections.id, bill.collectionId),
+            eq(fundCollections.tenantId, claims.tenantId),
+            eq(fundCollections.isDeleted, false),
+          ),
+        )
+        .limit(1);
+      if (!collection) throw new AppError(404, "not_found", "Collection not found");
+      if (!collection.acceptGpay) {
+        throw new AppError(
+          400,
+          "gpay_disabled",
+          "Google Pay is not enabled for this collection",
+        );
+      }
+    }
+
     const [pending] = await db
       .select()
       .from(payments)
@@ -344,6 +369,8 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
       .limit(1);
     if (!flat) throw new AppError(404, "flat_not_found", "Flat not found");
 
+    let collectorId: string | null = null;
+    let collectorName: string | null = null;
     if (parsed.billId) {
       const [bill] = await db
         .select()
@@ -357,6 +384,17 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
         )
         .limit(1);
       if (!bill) throw new AppError(404, "bill_not_found", "Bill not found");
+      if (bill.collectionId && parsed.method === "cash") {
+        const resolved = await resolveCollectionCollector(
+          claims.tenantId,
+          bill.collectionId,
+          parsed.collectorId,
+        );
+        if (resolved) {
+          collectorId = resolved.collectorId;
+          collectorName = resolved.collectorName;
+        }
+      }
     }
 
     // Manual/offline settlement (cash, cheque, NEFT); Razorpay flows go
@@ -372,6 +410,8 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
       method: parsed.method,
       status: "success",
       receiptNumber,
+      collectorId,
+      collectorName,
       createdBy: claims.sub,
       updatedBy: claims.sub,
     });

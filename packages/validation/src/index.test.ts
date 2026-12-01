@@ -47,6 +47,9 @@ import {
   residentImportSchema,
   residentVehicleSchema,
   razorpayWebhookSchema,
+  createFundCashClaimSchema,
+  createFundCollectionSchema,
+  createFundReceiptSchema,
   recordPaymentSchema,
   updatePaymentAccountSchema,
   refreshSchema,
@@ -515,6 +518,45 @@ describe("validation schemas", () => {
       razorpayWebhookSchema.parse({ orderId: "order_1", paymentId: "pay_1" })
         .status,
     ).toBe("success");
+    expect(
+      createFundCollectionSchema.parse({
+        fy: 2025,
+        title: "Navratri",
+        acceptCash: true,
+        collectors: ["Ramesh"],
+      }).collectors,
+    ).toEqual(["Ramesh"]);
+    expect(() =>
+      createFundCollectionSchema.parse({
+        fy: 2025,
+        title: "Navratri",
+        acceptGpay: false,
+        acceptCash: true,
+        collectors: [],
+      }),
+    ).toThrow();
+    expect(
+      createFundCashClaimSchema.parse({
+        collectorId: "66666666-6666-6666-6666-666666666666",
+      }).collectorId,
+    ).toBe("66666666-6666-6666-6666-666666666666");
+    expect(
+      createFundReceiptSchema.parse({
+        amountPaise: 1000,
+        donorKind: "external",
+        donorName: "Patil",
+        donorLabel: "Builder",
+        receivedOn: "2025-06-01",
+      }).donorLabel,
+    ).toBe("Builder");
+    expect(() =>
+      createFundReceiptSchema.parse({
+        amountPaise: 1000,
+        donorKind: "external",
+        donorName: "Patil",
+        receivedOn: "2025-06-01",
+      }),
+    ).toThrow();
   });
 
   test("notice schemas", () => {
