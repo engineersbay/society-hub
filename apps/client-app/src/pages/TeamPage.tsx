@@ -13,7 +13,7 @@ import {
   type ShColumn,
 } from "@society-hub/ui";
 import { useAuth } from "../auth";
-import { canUseAdminMode } from "../app-mode";
+import { canUseAdminMode, useAppMode } from "../app-mode";
 import { TEAM_ROLES, type StaffRole } from "../components/AssignTeamRoleDialog";
 
 function errMessage(err: unknown, fallback: string) {
@@ -22,7 +22,8 @@ function errMessage(err: unknown, fallback: string) {
 
 export function TeamPage() {
   const { client, user } = useAuth();
-  const allowed = canUseAdminMode(user?.role);
+  const { mode } = useAppMode();
+  const allowed = canUseAdminMode(user?.role) && mode === "admin";
 
   const [items, setItems] = useState<TeamMemberDto[] | null>(null);
   const [loading, setLoading] = useState(true);
