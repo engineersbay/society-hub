@@ -701,6 +701,8 @@ export type FundCollectionCardDto = {
   awaitingPaise: number;
   outstandingPaise: number;
   donationsPaise: number;
+  /** False when bills, donations, or linked reductions exist — blocks edit/delete. */
+  hasEntries: boolean;
 };
 
 export type FundInflowSliceDto = {

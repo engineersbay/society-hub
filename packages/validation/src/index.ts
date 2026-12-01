@@ -758,6 +758,43 @@ export const createFundCollectionSchema = z
     }
   });
 
+export const updateFundCollectionSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    notes: z.string().max(2000).optional().nullable(),
+    perFlatPaise: z.number().int().min(1).optional().nullable(),
+    targetPaise: z.number().int().min(1).optional().nullable(),
+    acceptGpay: z.boolean().optional().default(true),
+    acceptCash: z.boolean().optional().default(false),
+    collectors: z.array(z.string().trim().min(1).max(120)).optional().default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (!val.acceptGpay && !val.acceptCash) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["acceptGpay"],
+        message: "Turn on Google Pay and/or Cash",
+      });
+    }
+    const names = (val.collectors ?? [])
+      .map((n) => n.trim())
+      .filter(Boolean);
+    if (val.acceptCash && names.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["collectors"],
+        message: "Add at least one cash collector name",
+      });
+    }
+    if (!val.acceptCash && names.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["collectors"],
+        message: "Collectors are only used when Cash is on",
+      });
+    }
+  });
+
 export const issueFundCollectionSchema = z.object({
   flatIds: z.array(z.string().uuid()).optional(),
 });

@@ -1,10 +1,11 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import type {
   FlatDto,
   FundCollectionDetailDto,
   FundDonorKind,
   PaymentAccountDto,
+  TeamMemberDto,
 } from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
 import { ShPage, ShPageHeader } from "@society-hub/ui";
@@ -17,14 +18,20 @@ import {
   rupees,
 } from "../lib/funds";
 
+function teamMemberLabel(m: TeamMemberDto) {
+  return m.name?.trim() || m.email?.trim() || m.phone?.trim() || "Team member";
+}
+
 export function FundCollectionPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const { client, user } = useAuth();
   const { mode } = useAppMode();
   const staffView = canUseAdminMode(user?.role) && mode === "admin";
   const [detail, setDetail] = useState<FundCollectionDetailDto | null>(null);
   const [account, setAccount] = useState<PaymentAccountDto | null>(null);
   const [flats, setFlats] = useState<FlatDto[]>([]);
+  const [team, setTeam] = useState<TeamMemberDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +51,16 @@ export function FundCollectionPage() {
   const [donationLabel, setDonationLabel] = useState("Politician");
   const [donationLabelOther, setDonationLabelOther] = useState("");
   const [donationNote, setDonationNote] = useState("");
+
+  const [showEdit, setShowEdit] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editPerFlat, setEditPerFlat] = useState("");
+  const [editTarget, setEditTarget] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editAcceptGpay, setEditAcceptGpay] = useState(true);
+  const [editAcceptCash, setEditAcceptCash] = useState(false);
+  const [editCollectorIds, setEditCollectorIds] = useState<string[]>([]);
+  const [editCollectorMenuOpen, setEditCollectorMenuOpen] = useState(false);
 
   function load() {
     setError(null);
@@ -72,7 +89,89 @@ export function FundCollectionPage() {
   useEffect(() => {
     if (!staffView) return;
     client.listFlats().then(setFlats).catch(() => setFlats([]));
+    client.listTeam().then(setTeam).catch(() => setTeam([]));
   }, [staffView, client]);
+
+  const canEditEmpty =
+    Boolean(detail) &&
+    detail!.charges.length === 0 &&
+    detail!.receipts.length === 0 &&
+    detail!.reductions.length === 0;
+
+  function openEdit() {
+    if (!detail) return;
+    setEditTitle(detail.title);
+    setEditPerFlat(
+      detail.perFlatPaise != null ? String(detail.perFlatPaise / 100) : "",
+    );
+    setEditTarget(
+      detail.targetPaise != null ? String(detail.targetPaise / 100) : "",
+    );
+    setEditNotes(detail.notes ?? "");
+    setEditAcceptGpay(detail.acceptGpay);
+    setEditAcceptCash(detail.acceptCash);
+    const ids: string[] = [];
+    for (const col of detail.collectors) {
+      const match = team.find(
+        (m) =>
+          teamMemberLabel(m).toLowerCase() === col.name.trim().toLowerCase(),
+      );
+      if (match) ids.push(match.userId);
+    }
+    setEditCollectorIds(ids);
+    setEditCollectorMenuOpen(false);
+    setShowEdit(true);
+  }
+
+  async function saveEdit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const collectorNames = team
+        .filter((m) => editCollectorIds.includes(m.userId))
+        .map(teamMemberLabel);
+      if (editAcceptCash && collectorNames.length === 0) {
+        setError("Pick at least one cash collector from the team.");
+        setBusy(false);
+        return;
+      }
+      const updated = await client.updateFundCollection(id, {
+        title: editTitle.trim(),
+        notes: editNotes.trim() || null,
+        perFlatPaise: editPerFlat
+          ? Math.round(Number(editPerFlat) * 100)
+          : null,
+        targetPaise: editTarget ? Math.round(Number(editTarget) * 100) : null,
+        acceptGpay: editAcceptGpay,
+        acceptCash: editAcceptCash,
+        collectors: editAcceptCash ? collectorNames : [],
+      });
+      setDetail(updated);
+      setShowEdit(false);
+      setMessage(`Updated “${updated.title}”.`);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteEmpty() {
+    if (!detail) return;
+    if (!window.confirm(`Delete “${detail.title}”? This cannot be undone.`)) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await client.deleteFundCollection(id);
+      navigate("/funds");
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Delete failed");
+      setBusy(false);
+    }
+  }
 
   async function issue() {
     setBusy(true);
@@ -320,6 +419,28 @@ export function FundCollectionPage() {
                   Issue to flats
                 </button>
               ) : null}
+              {canEditEmpty && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    data-testid="funds-edit-collection"
+                    disabled={busy}
+                    onClick={() => openEdit()}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm text-[var(--danger)]"
+                    data-testid="funds-delete-collection"
+                    disabled={busy}
+                    onClick={() => void deleteEmpty()}
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -555,6 +676,160 @@ export function FundCollectionPage() {
             </section>
           )}
         </>
+      )}
+
+      {showEdit && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/30 p-4 sm:items-center">
+          <form
+            onSubmit={saveEdit}
+            className="w-full max-w-md rounded-xl bg-white p-5 shadow-lg"
+            data-testid="funds-edit-form"
+          >
+            <h3 className="font-display text-xl">Edit collection</h3>
+            <p className="mt-1 text-sm text-black/50">
+              Only empty collections can be edited — no bills or donations yet.
+            </p>
+            <label className="label mt-3" htmlFor="edit-title">
+              Title
+            </label>
+            <input
+              id="edit-title"
+              className="input"
+              required
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              data-testid="funds-edit-title"
+            />
+            <label className="label mt-3" htmlFor="edit-per">
+              Per flat (₹, optional)
+            </label>
+            <input
+              id="edit-per"
+              className="input"
+              value={editPerFlat}
+              onChange={(e) => setEditPerFlat(e.target.value)}
+            />
+            <label className="label mt-3" htmlFor="edit-target">
+              Target (₹, optional)
+            </label>
+            <input
+              id="edit-target"
+              className="input"
+              value={editTarget}
+              onChange={(e) => setEditTarget(e.target.value)}
+            />
+            <label className="label mt-3" htmlFor="edit-notes">
+              Notes
+            </label>
+            <textarea
+              id="edit-notes"
+              className="input"
+              rows={2}
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+            />
+            <fieldset className="mt-4 space-y-2">
+              <legend className="text-sm font-medium text-black/70">
+                How families can pay
+              </legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={editAcceptGpay}
+                  onChange={(e) => setEditAcceptGpay(e.target.checked)}
+                />
+                Google Pay (society UPI + screenshot)
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={editAcceptCash}
+                  onChange={(e) => {
+                    setEditAcceptCash(e.target.checked);
+                    if (!e.target.checked) {
+                      setEditCollectorIds([]);
+                      setEditCollectorMenuOpen(false);
+                    }
+                  }}
+                />
+                Cash
+              </label>
+            </fieldset>
+            {editAcceptCash && (
+              <div className="relative mt-3">
+                <p className="mb-1 text-xs text-black/50">
+                  Who receives cash — pick from Admin Team.
+                </p>
+                <button
+                  type="button"
+                  className="input flex w-full items-center justify-between text-left"
+                  onClick={() => setEditCollectorMenuOpen((o) => !o)}
+                >
+                  <span className={editCollectorIds.length ? "" : "text-black/40"}>
+                    {editCollectorIds.length
+                      ? team
+                          .filter((m) => editCollectorIds.includes(m.userId))
+                          .map(teamMemberLabel)
+                          .join(", ")
+                      : "Select team members…"}
+                  </span>
+                  <span className="ml-2 text-black/40" aria-hidden>
+                    {editCollectorMenuOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+                {editCollectorMenuOpen && (
+                  <div className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-[var(--sand)] bg-white p-2 shadow-lg">
+                    {team.length === 0 ? (
+                      <p className="px-2 py-1 text-sm text-black/50">
+                        No team members yet. Add people under Team first.
+                      </p>
+                    ) : (
+                      team.map((m) => {
+                        const checked = editCollectorIds.includes(m.userId);
+                        return (
+                          <label
+                            key={m.userId}
+                            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-[var(--sand)]/40"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                setEditCollectorIds((prev) =>
+                                  checked
+                                    ? prev.filter((uid) => uid !== m.userId)
+                                    : [...prev, m.userId],
+                                );
+                              }}
+                            />
+                            <span>
+                              {teamMemberLabel(m)}
+                              <span className="ml-1 text-xs text-black/40">
+                                ({m.role})
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowEdit(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                Save
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {showDonation && (

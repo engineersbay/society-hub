@@ -56,6 +56,8 @@ export const ActivityType = {
   VEHICLE_LOOKUP: "vehicle.lookup",
 
   FUND_COLLECTION_CREATED: "fund.collection_created",
+  FUND_COLLECTION_UPDATED: "fund.collection_updated",
+  FUND_COLLECTION_DELETED: "fund.collection_deleted",
   FUND_BILLS_ISSUED: "fund.bills_issued",
   FUND_RECEIPT_RECORDED: "fund.receipt_recorded",
   FUND_REDUCTION_RECORDED: "fund.reduction_recorded",
