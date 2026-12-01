@@ -3,6 +3,7 @@ import {
   formatProposedValue,
   kindLabel,
   profileChangeDetailRows,
+  profileFieldUnchanged,
 } from "./profile-change-details";
 
 describe("profileChangeDetailRows", () => {
@@ -53,6 +54,83 @@ describe("profileChangeDetailRows", () => {
       current: "—",
       proposed: "Aai 98000",
     });
+  });
+
+  test("lists only fields that actually changed", () => {
+    const rows = profileChangeDetailRows({
+      kind: "profile",
+      proposed: {
+        dateOfBirth: null,
+        emergencyContact: "8779798677",
+        pngGasConnection: false,
+        adultCount: 2,
+        childCount: 0,
+        seniorCitizenCount: 0,
+        parkingSlot: "C-304",
+        vehicles: [
+          {
+            kind: "two_wheeler",
+            registrationNumber: "MH04GA5932",
+            parkingPurchased: false,
+            parkingSlot: null,
+          },
+          {
+            kind: "four_wheeler",
+            registrationNumber: "MH01CH0245",
+            parkingPurchased: false,
+            parkingSlot: "C-304",
+          },
+        ],
+      },
+      current: {
+        dateOfBirth: null,
+        emergencyContact: "8779798677",
+        pngGasConnection: true,
+        adultCount: 2,
+        childCount: 0,
+        seniorCitizenCount: 0,
+        parkingSlot: "C-304",
+        vehicles: [
+          {
+            kind: "four_wheeler",
+            registrationNumber: "MH01CH0245",
+            parkingPurchased: false,
+            parkingSlot: "C-304",
+          },
+          {
+            kind: "two_wheeler",
+            registrationNumber: "MH04GA5932",
+            parkingPurchased: false,
+            parkingSlot: null,
+          },
+        ],
+      },
+    });
+
+    expect(rows).toEqual([
+      {
+        key: "pngGasConnection",
+        label: "PNG gas",
+        current: "Yes",
+        proposed: "No",
+      },
+    ]);
+  });
+
+  test("treats reordered vehicles as unchanged", () => {
+    expect(
+      profileFieldUnchanged(
+        "vehicles",
+        [
+          { kind: "two_wheeler", registrationNumber: "MH04MK3942", parkingPurchased: false },
+          { kind: "four_wheeler", registrationNumber: "MH01CH0245", parkingPurchased: false },
+        ],
+        [
+          { kind: "four_wheeler", registrationNumber: "MH01CH0245", parkingPurchased: false },
+          { kind: "two_wheeler", registrationNumber: "MH04MK3942", parkingPurchased: false },
+        ],
+      ),
+    ).toBe(true);
   });
 
   test("formats household add rows", () => {

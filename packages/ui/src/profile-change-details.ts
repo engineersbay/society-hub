@@ -61,6 +61,38 @@ export function formatProposedValue(key: string, value: unknown): string {
   return formatScalar(value);
 }
 
+/** Stable vehicle signature so list order alone is not treated as a change. */
+function vehicleSignatures(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((row) => {
+      if (!row || typeof row !== "object") return String(row);
+      const v = row as Record<string, unknown>;
+      return [
+        String(v.kind ?? ""),
+        String(v.registrationNumber ?? "").trim().toUpperCase(),
+        v.parkingPurchased ? "1" : "0",
+        String(v.parkingSlot ?? "").trim(),
+      ].join("|");
+    })
+    .filter(Boolean)
+    .sort();
+}
+
+/** True when staff should treat current and proposed as the same value. */
+export function profileFieldUnchanged(
+  key: string,
+  current: unknown,
+  proposed: unknown,
+): boolean {
+  if (key === "vehicles") {
+    const a = vehicleSignatures(current);
+    const b = vehicleSignatures(proposed);
+    return a.length === b.length && a.every((sig, i) => sig === b[i]);
+  }
+  return formatProposedValue(key, current) === formatProposedValue(key, proposed);
+}
+
 export function kindLabel(kind: ProfileChangeRequestKind): string {
   switch (kind) {
     case "profile":
@@ -148,16 +180,27 @@ export function profileChangeDetailRows(
             ? formatProposedValue(key, current[key])
             : null,
         proposed: formatProposedValue(key, proposed[key]),
-      }));
+      }))
+      .filter(
+        (row) =>
+          row.current === null ||
+          !profileFieldUnchanged(row.key, current?.[row.key], proposed[row.key]),
+      );
   }
 
-  return keys.map((key) => ({
-    key,
-    label: FIELD_LABELS[key] ?? key,
-    current:
-      current && current[key] !== undefined
-        ? formatProposedValue(key, current[key])
-        : null,
-    proposed: formatProposedValue(key, proposed[key]),
-  }));
+  return keys
+    .map((key) => ({
+      key,
+      label: FIELD_LABELS[key] ?? key,
+      current:
+        current && current[key] !== undefined
+          ? formatProposedValue(key, current[key])
+          : null,
+      proposed: formatProposedValue(key, proposed[key]),
+    }))
+    .filter(
+      (row) =>
+        row.current === null ||
+        !profileFieldUnchanged(row.key, current?.[row.key], proposed[row.key]),
+    );
 }
