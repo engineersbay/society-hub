@@ -8,7 +8,7 @@ import type {
   TeamMemberDto,
 } from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
-import { ShPage, ShPageHeader } from "@society-hub/ui";
+import { ShConfirmDialog, ShPage, ShPageHeader } from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { canUseAdminMode, useAppMode } from "../app-mode";
 import {
@@ -42,6 +42,9 @@ export function FundCollectionPage() {
   const [cashCollectorId, setCashCollectorId] = useState("");
   const [officeCollectorId, setOfficeCollectorId] = useState("");
   const [officeBillId, setOfficeBillId] = useState<string | null>(null);
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [showDonation, setShowDonation] = useState(false);
   const [donationAmount, setDonationAmount] = useState("");
@@ -157,18 +160,19 @@ export function FundCollectionPage() {
     }
   }
 
-  async function deleteEmpty() {
+  async function confirmDeleteEmpty() {
     if (!detail) return;
-    if (!window.confirm(`Delete “${detail.title}”? This cannot be undone.`)) {
-      return;
-    }
     setBusy(true);
+    setDeleteError(null);
     setError(null);
     try {
       await client.deleteFundCollection(id);
-      navigate("/funds");
+      setConfirmDelete(false);
+      void navigate("/funds");
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.body.message : "Delete failed");
+      setDeleteError(
+        err instanceof ApiClientError ? err.body.message : "Delete failed",
+      );
       setBusy(false);
     }
   }
@@ -435,7 +439,10 @@ export function FundCollectionPage() {
                     className="btn btn-ghost btn-sm text-[var(--danger)]"
                     data-testid="funds-delete-collection"
                     disabled={busy}
-                    onClick={() => void deleteEmpty()}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setConfirmDelete(true);
+                    }}
                   >
                     Delete
                   </button>
@@ -984,6 +991,26 @@ export function FundCollectionPage() {
           </div>
         </div>
       )}
+
+      <ShConfirmDialog
+        open={confirmDelete}
+        title="Delete collection?"
+        message={
+          detail
+            ? `Delete “${detail.title}”? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete"
+        danger
+        busy={busy}
+        error={deleteError}
+        onConfirm={() => void confirmDeleteEmpty()}
+        onCancel={() => {
+          setConfirmDelete(false);
+          setDeleteError(null);
+        }}
+        testId="funds-delete-confirm"
+      />
     </ShPage>
   );
 }

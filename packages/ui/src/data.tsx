@@ -293,16 +293,28 @@ export function ShConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       data-testid={testId}
     >
-      <div className="absolute inset-0 bg-black/40" onClick={onCancel} />
-      <div className="card relative w-full max-w-md p-4">
-        <h2 className="font-display text-lg">{title}</h2>
-        {message && <p className="mt-1 text-sm text-black/60">{message}</p>}
+      <button
+        type="button"
+        className="absolute inset-0 border-0 bg-black/40"
+        aria-label="Close dialog"
+        onClick={onCancel}
+      />
+      <div
+        className="card relative w-full max-w-md rounded-b-none p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg sm:rounded-2xl sm:pb-4"
+        style={{ maxHeight: "min(90dvh, 36rem)" }}
+      >
+        <h2 className="font-display text-lg leading-snug">{title}</h2>
+        {message && (
+          <div className="mt-2 max-h-[40vh] overflow-y-auto text-sm leading-relaxed text-black/60">
+            {typeof message === "string" ? <p>{message}</p> : message}
+          </div>
+        )}
         {reasonLabel && (
           <div className="mt-3">
             <label className="label" htmlFor={`${testId}-reason`}>
@@ -311,7 +323,7 @@ export function ShConfirmDialog({
             </label>
             <textarea
               id={`${testId}-reason`}
-              className="input"
+              className="input min-h-24"
               value={reason}
               data-testid={`${testId}-reason`}
               onChange={(e) => setReason(e.target.value)}
@@ -323,10 +335,10 @@ export function ShConfirmDialog({
             {error}
           </p>
         )}
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost min-h-11 w-full sm:w-auto"
             onClick={onCancel}
             disabled={busy}
             data-testid={`${testId}-cancel`}
@@ -335,7 +347,10 @@ export function ShConfirmDialog({
           </button>
           <button
             type="button"
-            className={cx("btn btn-sm", danger ? "btn-ghost" : "btn-primary")}
+            className={cx(
+              "btn min-h-11 w-full sm:w-auto",
+              danger ? "btn-ghost" : "btn-primary",
+            )}
             style={danger ? { color: "var(--danger)", borderColor: "var(--danger)" } : undefined}
             onClick={() => onConfirm(reason.trim())}
             disabled={busy || blocked}

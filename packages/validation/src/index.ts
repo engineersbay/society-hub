@@ -247,7 +247,7 @@ export const updateResidentSchema = z.object({
   parkingSlotId: z.string().uuid().optional().nullable(),
 });
 
-/** Staff immediate edit of flat registry fields (PNG, ages, parking). */
+/** Staff immediate edit of flat registry fields (PNG, ages, parking, maintenance). */
 export const updateFlatRegistrySchema = z.object({
   floor: z.coerce.number().int().min(0).max(200).optional().nullable(),
   parkingSlot: z.string().max(32).optional().nullable(),
@@ -256,6 +256,7 @@ export const updateFlatRegistrySchema = z.object({
   adultCount: optionalFamilyCountSchema,
   childCount: optionalFamilyCountSchema,
   seniorCitizenCount: optionalFamilyCountSchema,
+  maintenancePaise: z.number().int().min(1).optional().nullable(),
 });
 
 export const rejectResidentSchema = z.object({
@@ -643,6 +644,8 @@ export const updateResidentProfileSchema = z
     seniorCitizenCount: optionalFamilyCountSchema,
     parkingSlot: z.string().max(32).optional().nullable(),
     parkingSlotId: z.string().uuid().optional().nullable(),
+    /** Monthly maintenance ₹ for this flat (stored as paise). */
+    maintenancePaise: z.number().int().min(1).optional().nullable(),
   });
 
 export const listProfileChangeRequestsSchema = z.object({
@@ -684,12 +687,30 @@ export const generateBillsSchema = z.object({
   periodYm: z
     .string()
     .regex(/^\d{4}-\d{2}$/, "Expected YYYY-MM"),
-  amountPaise: z.number().int().min(1),
+  /**
+   * Fallback when a flat has no maintenancePaise set.
+   * For Monthly maintenance, prefer each flat's configured amount.
+   */
+  amountPaise: z.number().int().min(1).optional(),
   /** Short charge label shown on the bill (e.g. Monthly maintenance). */
   reason: z.string().trim().min(1).max(200),
   notes: z.string().max(1000).optional().nullable(),
   /** When omitted or empty, bills are generated for every flat in the society. */
   flatIds: z.array(z.string().uuid()).optional(),
+  /** When true (default for Monthly maintenance), use flat.maintenancePaise first. */
+  useFlatMaintenance: z.boolean().optional(),
+});
+
+/** Advance maintenance for 6 or 12 months for one flat. */
+export const createAdvanceMaintenanceSchema = z.object({
+  flatId: z.string().uuid(),
+  months: z.union([z.literal(6), z.literal(12)]),
+  /** First month covered (YYYY-MM). Defaults to current month. */
+  startYm: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/, "Expected YYYY-MM")
+    .optional(),
+  notes: z.string().max(1000).optional().nullable(),
 });
 
 export const voidBillSchema = z.object({

@@ -537,6 +537,8 @@ export async function getFlatWithStructure(tenantId: string, flatId: string) {
       adultCount: flats.adultCount,
       childCount: flats.childCount,
       seniorCitizenCount: flats.seniorCitizenCount,
+      maintenancePaise: flats.maintenancePaise,
+      maintenancePaidThroughYm: flats.maintenancePaidThroughYm,
       detailsJson: flats.detailsJson,
       wingId: wings.id,
       wingName: wings.name,

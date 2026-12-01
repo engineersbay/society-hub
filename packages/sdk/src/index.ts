@@ -270,6 +270,7 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       seniorCitizenCount?: number;
       parkingSlot?: string | null;
       parkingSlotId?: string | null;
+      maintenancePaise?: number | null;
       vehicles?: Array<{
         kind: "two_wheeler" | "four_wheeler";
         registrationNumber?: string | null;
@@ -587,6 +588,7 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
         adultCount?: number;
         childCount?: number;
         seniorCitizenCount?: number;
+        maintenancePaise?: number | null;
       },
     ) =>
       request<FlatDetailDto>(`/v1/admin/flats/${flatId}`, {
@@ -1084,12 +1086,27 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
     myBills: () => request<BillDto[]>("/v1/bills/mine"),
     generateBills: (body: {
       periodYm: string;
-      amountPaise: number;
+      amountPaise?: number;
       reason: string;
       notes?: string | null;
       flatIds?: string[];
+      useFlatMaintenance?: boolean;
     }) =>
-      request<{ created: number }>("/v1/bills/generate", {
+      request<{
+        created: number;
+        skippedPrepaid?: number;
+        skippedNoAmount?: number;
+      }>("/v1/bills/generate", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    createAdvanceMaintenance: (body: {
+      flatId: string;
+      months: 6 | 12;
+      startYm?: string;
+      notes?: string | null;
+    }) =>
+      request<BillDto>("/v1/bills/advance", {
         method: "POST",
         body: JSON.stringify(body),
       }),

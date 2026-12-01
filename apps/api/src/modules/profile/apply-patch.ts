@@ -39,6 +39,7 @@ export async function applyResidentProfilePatch(
     patch.seniorCitizenCount !== undefined ||
     patch.parkingSlot !== undefined ||
     patch.parkingSlotId !== undefined ||
+    patch.maintenancePaise !== undefined ||
     patch.vehicles !== undefined;
 
   if (touchesHousehold && !resident) {
@@ -81,7 +82,8 @@ export async function applyResidentProfilePatch(
       patch.childCount !== undefined ||
       patch.seniorCitizenCount !== undefined ||
       patch.parkingSlot !== undefined ||
-      patch.parkingSlotId !== undefined)
+      patch.parkingSlotId !== undefined ||
+      patch.maintenancePaise !== undefined)
   ) {
     const [flat] = await db
       .select()
@@ -100,6 +102,7 @@ export async function applyResidentProfilePatch(
         seniorCitizenCount: patch.seniorCitizenCount,
         parkingSlot: nextParking,
         parkingSlotId: patch.parkingSlotId,
+        maintenancePaise: patch.maintenancePaise,
         actorUserId: userId,
       });
       if (
