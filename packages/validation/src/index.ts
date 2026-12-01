@@ -702,6 +702,7 @@ export const recordPaymentSchema = z.object({
   amountPaise: z.number().int().min(1),
   method: z.enum(["razorpay", "cash", "cheque", "neft", "upi"]),
   receiptNumber: z.string().max(64).optional().nullable(),
+  collectorId: z.string().uuid().optional().nullable(),
 });
 
 export const updatePaymentAccountSchema = z.object({
@@ -719,24 +720,89 @@ export const fundFyQuerySchema = z.object({
   fy: z.coerce.number().int().min(2000).max(2100),
 });
 
-export const createFundCollectionSchema = z.object({
-  fy: z.number().int().min(2000).max(2100),
-  title: z.string().trim().min(1).max(200),
-  notes: z.string().max(2000).optional().nullable(),
-  perFlatPaise: z.number().int().min(1).optional().nullable(),
-  targetPaise: z.number().int().min(1).optional().nullable(),
-});
+export const createFundCollectionSchema = z
+  .object({
+    fy: z.number().int().min(2000).max(2100),
+    title: z.string().trim().min(1).max(200),
+    notes: z.string().max(2000).optional().nullable(),
+    perFlatPaise: z.number().int().min(1).optional().nullable(),
+    targetPaise: z.number().int().min(1).optional().nullable(),
+    acceptGpay: z.boolean().optional().default(true),
+    acceptCash: z.boolean().optional().default(false),
+    collectors: z.array(z.string().trim().min(1).max(120)).optional().default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (!val.acceptGpay && !val.acceptCash) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["acceptGpay"],
+        message: "Turn on Google Pay and/or Cash",
+      });
+    }
+    const names = (val.collectors ?? [])
+      .map((n) => n.trim())
+      .filter(Boolean);
+    if (val.acceptCash && names.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["collectors"],
+        message: "Add at least one cash collector name",
+      });
+    }
+    if (!val.acceptCash && names.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["collectors"],
+        message: "Collectors are only used when Cash is on",
+      });
+    }
+  });
 
 export const issueFundCollectionSchema = z.object({
   flatIds: z.array(z.string().uuid()).optional(),
 });
 
-export const createFundReceiptSchema = z.object({
-  amountPaise: z.number().int().min(1),
-  donorName: z.string().trim().max(200).optional().nullable(),
-  note: z.string().max(500).optional().nullable(),
-  receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD"),
+export const createFundCashClaimSchema = z.object({
+  collectorId: z.string().uuid(),
 });
+
+export const createFundReceiptSchema = z
+  .object({
+    amountPaise: z.number().int().min(1),
+    donorKind: z.enum(["flat", "external"]).optional().default("external"),
+    flatId: z.string().uuid().optional().nullable(),
+    donorName: z.string().trim().max(200).optional().nullable(),
+    donorLabel: z.string().trim().max(80).optional().nullable(),
+    note: z.string().max(500).optional().nullable(),
+    receivedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD"),
+  })
+  .superRefine((val, ctx) => {
+    const kind = val.donorKind ?? "external";
+    if (kind === "flat") {
+      if (!val.flatId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["flatId"],
+          message: "Pick a flat for a flat-owner donation",
+        });
+      }
+    } else {
+      if (!val.donorName?.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["donorName"],
+          message: "Donor name is required",
+        });
+      }
+      if (!val.donorLabel?.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["donorLabel"],
+          message: "Say who they are (Politician, Builder, or other)",
+        });
+      }
+    }
+  });
 
 export const fundReductionKindEnum = z.enum([
   "security",

@@ -1,8 +1,10 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import type {
   FundChargeRowDto,
   FundChargeStatus,
   FundCollectionDetailDto,
+  FundCollectorDto,
+  FundDonorKind,
   FundImportResultDto,
   FundImportRowDto,
   FundMaintenanceDto,
@@ -11,11 +13,13 @@ import type {
   FundReductionKind,
   FundReportDto,
   FundSummaryDto,
+  PaymentMethod,
 } from "@society-hub/types";
 import { db } from "../../db/client";
 import {
   bills,
   flats,
+  fundCollectionCollectors,
   fundCollections,
   fundReceipts,
   fundReductions,
@@ -41,16 +45,43 @@ import {
   REDUCTION_KIND_LABELS,
 } from "./fy";
 
+type PaymentLite = {
+  status: string;
+  id: string;
+  reviewNote: string | null;
+  method: string;
+  collectorName: string | null;
+};
+
 function chargeStatus(
   billStatus: string,
-  paymentRows: Array<{ status: string; id: string; reviewNote: string | null }>,
-): { status: FundChargeStatus; pendingPaymentId: string | null; reviewNote: string | null } {
+  paymentRows: PaymentLite[],
+): {
+  status: FundChargeStatus;
+  pendingPaymentId: string | null;
+  reviewNote: string | null;
+  paymentMethod: PaymentMethod | null;
+  collectorName: string | null;
+} {
   if (billStatus === "paid") {
-    return { status: "received", pendingPaymentId: null, reviewNote: null };
+    const success = paymentRows.find((p) => p.status === "success");
+    return {
+      status: "received",
+      pendingPaymentId: null,
+      reviewNote: null,
+      paymentMethod: (success?.method as PaymentMethod) ?? null,
+      collectorName: success?.collectorName ?? null,
+    };
   }
   const pending = paymentRows.find((p) => p.status === "pending");
   if (pending) {
-    return { status: "awaiting", pendingPaymentId: pending.id, reviewNote: null };
+    return {
+      status: "awaiting",
+      pendingPaymentId: pending.id,
+      reviewNote: null,
+      paymentMethod: pending.method as PaymentMethod,
+      collectorName: pending.collectorName,
+    };
   }
   const failed = paymentRows.find((p) => p.status === "failed");
   if (failed) {
@@ -58,13 +89,27 @@ function chargeStatus(
       status: "rejected",
       pendingPaymentId: null,
       reviewNote: failed.reviewNote,
+      paymentMethod: failed.method as PaymentMethod,
+      collectorName: failed.collectorName,
     };
   }
   const success = paymentRows.find((p) => p.status === "success");
   if (success) {
-    return { status: "received", pendingPaymentId: null, reviewNote: null };
+    return {
+      status: "received",
+      pendingPaymentId: null,
+      reviewNote: null,
+      paymentMethod: success.method as PaymentMethod,
+      collectorName: success.collectorName,
+    };
   }
-  return { status: "unpaid", pendingPaymentId: null, reviewNote: null };
+  return {
+    status: "unpaid",
+    pendingPaymentId: null,
+    reviewNote: null,
+    paymentMethod: null,
+    collectorName: null,
+  };
 }
 
 async function openingBalance(tenantId: string, fy: number): Promise<number> {
@@ -202,10 +247,8 @@ function toChargeRow(
   collectionTitle: string | null,
   residentName: string | null,
 ): FundChargeRowDto {
-  const { status, pendingPaymentId, reviewNote } = chargeStatus(
-    row.bill.status,
-    row.payments,
-  );
+  const { status, pendingPaymentId, reviewNote, paymentMethod, collectorName } =
+    chargeStatus(row.bill.status, row.payments);
   return {
     billId: row.bill.id,
     flatId: row.bill.flatId,
@@ -219,6 +262,8 @@ function toChargeRow(
     collectionTitle,
     residentName,
     reviewNote,
+    paymentMethod,
+    collectorName,
   };
 }
 
@@ -264,16 +309,65 @@ function toReductionDto(
   };
 }
 
-function toReceiptDto(row: typeof fundReceipts.$inferSelect): FundReceiptDto {
+function toReceiptDto(
+  row: typeof fundReceipts.$inferSelect,
+  flatNumber: string | null = null,
+): FundReceiptDto {
   return {
     id: row.id,
     collectionId: row.collectionId,
     amountPaise: row.amountPaise,
+    donorKind: (row.donorKind ?? "external") as FundDonorKind,
+    flatId: row.flatId,
+    flatNumber,
     donorName: row.donorName,
+    donorLabel: row.donorLabel,
     note: row.note,
     receivedOn: row.receivedOn,
     createdAt: row.createdAt,
   };
+}
+
+async function loadCollectors(
+  tenantId: string,
+  collectionId: string,
+): Promise<FundCollectorDto[]> {
+  const rows = await db
+    .select()
+    .from(fundCollectionCollectors)
+    .where(
+      and(
+        eq(fundCollectionCollectors.tenantId, tenantId),
+        eq(fundCollectionCollectors.collectionId, collectionId),
+        eq(fundCollectionCollectors.isDeleted, false),
+      ),
+    )
+    .orderBy(asc(fundCollectionCollectors.sortOrder));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    sortOrder: r.sortOrder,
+  }));
+}
+
+async function enrichReceipts(
+  tenantId: string,
+  rows: Array<typeof fundReceipts.$inferSelect>,
+): Promise<FundReceiptDto[]> {
+  const flatIds = [
+    ...new Set(rows.map((r) => r.flatId).filter((id): id is string => Boolean(id))),
+  ];
+  const flatNumberById = new Map<string, string>();
+  if (flatIds.length > 0) {
+    const flatRows = await db
+      .select({ id: flats.id, number: flats.number })
+      .from(flats)
+      .where(and(eq(flats.tenantId, tenantId), inArray(flats.id, flatIds)));
+    for (const f of flatRows) flatNumberById.set(f.id, f.number);
+  }
+  return rows.map((r) =>
+    toReceiptDto(r, r.flatId ? (flatNumberById.get(r.flatId) ?? null) : null),
+  );
 }
 
 export async function buildFundSummary(
@@ -294,6 +388,15 @@ export async function buildFundSummary(
 
   const allCollectionBillRows: BillPayRow[] = [];
   const collectionCards = [];
+  const receipts = await loadReceiptsForCollections(tenantId, collectionIds);
+  const receiptsByCollection = new Map<string, number>();
+  for (const r of receipts) {
+    if (!dateInFy(r.receivedOn, fy)) continue;
+    receiptsByCollection.set(
+      r.collectionId,
+      (receiptsByCollection.get(r.collectionId) ?? 0) + r.amountPaise,
+    );
+  }
   for (const c of collections) {
     const rows = await loadBillsWithPayments(tenantId, {
       fy,
@@ -313,10 +416,10 @@ export async function buildFundSummary(
       collectedPaise: stats.received,
       awaitingPaise: stats.awaiting,
       outstandingPaise: outstanding,
+      donationsPaise: receiptsByCollection.get(c.id) ?? 0,
     });
   }
 
-  const receipts = await loadReceiptsForCollections(tenantId, collectionIds);
   const receiptsInFy = receipts.filter((r) => dateInFy(r.receivedOn, fy));
   const receiptsPaise = receiptsInFy.reduce((s, r) => s + r.amountPaise, 0);
 
@@ -567,9 +670,10 @@ export async function getCollectionDetail(
     collectionId: c.id,
   });
   const stats = sumReceivedInFy(rows, c.fyStartYear);
-  const receipts = (
-    await loadReceiptsForCollections(tenantId, [c.id])
-  ).map(toReceiptDto);
+  const receiptRows = await loadReceiptsForCollections(tenantId, [c.id]);
+  const receipts = await enrichReceipts(tenantId, receiptRows);
+  const donationsPaise = receipts.reduce((s, r) => s + r.amountPaise, 0);
+  const collectors = await loadCollectors(tenantId, c.id);
   const reductions = (
     await db
       .select()
@@ -605,10 +709,14 @@ export async function getCollectionDetail(
     status: c.status,
     perFlatPaise: c.perFlatPaise,
     targetPaise: c.targetPaise,
+    acceptGpay: c.acceptGpay,
+    acceptCash: c.acceptCash,
+    collectors,
     issuedPaise: stats.issued,
     collectedPaise: stats.received,
     awaitingPaise: stats.awaiting,
     outstandingPaise: Math.max(0, stats.issued - stats.received - stats.awaiting),
+    donationsPaise,
     receipts,
     reductions,
     charges,
@@ -624,8 +732,31 @@ export async function createCollection(
     notes?: string | null;
     perFlatPaise?: number | null;
     targetPaise?: number | null;
+    acceptGpay?: boolean;
+    acceptCash?: boolean;
+    collectors?: string[];
   },
 ) {
+  const acceptGpay = input.acceptGpay !== false;
+  const acceptCash = Boolean(input.acceptCash);
+  const collectorNames = (input.collectors ?? [])
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (!acceptGpay && !acceptCash) {
+    throw new AppError(
+      400,
+      "methods_required",
+      "Turn on Google Pay and/or Cash",
+    );
+  }
+  if (acceptCash && collectorNames.length === 0) {
+    throw new AppError(
+      400,
+      "collectors_required",
+      "Add at least one cash collector name",
+    );
+  }
+
   const id = crypto.randomUUID();
   await db.insert(fundCollections).values({
     id,
@@ -635,10 +766,25 @@ export async function createCollection(
     notes: input.notes?.trim() || null,
     perFlatPaise: input.perFlatPaise ?? null,
     targetPaise: input.targetPaise ?? null,
+    acceptGpay,
+    acceptCash,
     status: "open",
     createdBy: actorUserId,
     updatedBy: actorUserId,
   });
+  if (acceptCash) {
+    for (let i = 0; i < collectorNames.length; i++) {
+      await db.insert(fundCollectionCollectors).values({
+        id: crypto.randomUUID(),
+        tenantId,
+        collectionId: id,
+        name: collectorNames[i]!,
+        sortOrder: i,
+        createdBy: actorUserId,
+        updatedBy: actorUserId,
+      });
+    }
+  }
   await recordAudit({
     tenantId,
     actorUserId,
@@ -646,7 +792,12 @@ export async function createCollection(
     entityType: "fund_collection",
     entityId: id,
     message: `Started collection ${input.title}`,
-    meta: { fy: input.fy },
+    meta: {
+      fy: input.fy,
+      acceptGpay,
+      acceptCash,
+      collectorCount: collectorNames.length,
+    },
   });
   return getCollectionDetail(tenantId, id, { isStaff: true });
 }
@@ -729,7 +880,10 @@ export async function addReceipt(
   collectionId: string,
   input: {
     amountPaise: number;
+    donorKind?: FundDonorKind;
+    flatId?: string | null;
     donorName?: string | null;
+    donorLabel?: string | null;
     note?: string | null;
     receivedOn: string;
   },
@@ -749,13 +903,58 @@ export async function addReceipt(
   if (c.status === "closed") {
     throw new AppError(400, "collection_closed", "Collection is closed");
   }
+
+  const donorKind: FundDonorKind = input.donorKind ?? "external";
+  let flatId: string | null = null;
+  let donorName: string | null = input.donorName?.trim() || null;
+  let donorLabel: string | null = input.donorLabel?.trim() || null;
+  let flatNumber: string | null = null;
+
+  if (donorKind === "flat") {
+    if (!input.flatId) {
+      throw new AppError(400, "flat_required", "Pick a flat for a flat-owner donation");
+    }
+    const [flat] = await db
+      .select()
+      .from(flats)
+      .where(
+        and(
+          eq(flats.id, input.flatId),
+          eq(flats.tenantId, tenantId),
+          eq(flats.isDeleted, false),
+        ),
+      )
+      .limit(1);
+    if (!flat) throw new AppError(404, "not_found", "Flat not found");
+    flatId = flat.id;
+    flatNumber = flat.number;
+    const occupants = await listFlatOccupants(tenantId, flat.id);
+    const owner = occupants.find((o) => o.residentType === "owner");
+    donorName = owner?.name?.trim() || donorName || null;
+    donorLabel = null;
+  } else {
+    if (!donorName) {
+      throw new AppError(400, "donor_name_required", "Donor name is required");
+    }
+    if (!donorLabel) {
+      throw new AppError(
+        400,
+        "donor_label_required",
+        "Say who they are (Politician, Builder, or other)",
+      );
+    }
+  }
+
   const id = crypto.randomUUID();
   await db.insert(fundReceipts).values({
     id,
     tenantId,
     collectionId,
     amountPaise: input.amountPaise,
-    donorName: input.donorName?.trim() || null,
+    donorKind,
+    flatId,
+    donorName,
+    donorLabel,
     note: input.note?.trim() || null,
     receivedOn: input.receivedOn,
     createdBy: actorUserId,
@@ -767,14 +966,193 @@ export async function addReceipt(
     action: ActivityType.FUND_RECEIPT_RECORDED,
     entityType: "fund_receipt",
     entityId: id,
-    message: `Recorded receipt for ${c.title}`,
-    meta: { amountPaise: input.amountPaise },
+    message: `Recorded donation for ${c.title}`,
+    meta: { amountPaise: input.amountPaise, donorKind },
   });
   return toReceiptDto(
     (
       await db.select().from(fundReceipts).where(eq(fundReceipts.id, id)).limit(1)
     )[0]!,
+    flatNumber,
   );
+}
+
+export async function submitCashClaim(
+  tenantId: string,
+  actorUserId: string,
+  flatId: string | null | undefined,
+  collectionId: string,
+  collectorId: string,
+) {
+  if (!flatId) {
+    throw new AppError(404, "not_found", "No flat on your account");
+  }
+  const [c] = await db
+    .select()
+    .from(fundCollections)
+    .where(
+      and(
+        eq(fundCollections.id, collectionId),
+        eq(fundCollections.tenantId, tenantId),
+        eq(fundCollections.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (!c) throw new AppError(404, "not_found", "Collection not found");
+  if (c.status === "closed") {
+    throw new AppError(400, "collection_closed", "Collection is closed");
+  }
+  if (!c.acceptCash) {
+    throw new AppError(
+      400,
+      "cash_disabled",
+      "Cash is not enabled for this collection",
+    );
+  }
+
+  const [collector] = await db
+    .select()
+    .from(fundCollectionCollectors)
+    .where(
+      and(
+        eq(fundCollectionCollectors.id, collectorId),
+        eq(fundCollectionCollectors.collectionId, collectionId),
+        eq(fundCollectionCollectors.tenantId, tenantId),
+        eq(fundCollectionCollectors.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (!collector) {
+    throw new AppError(400, "collector_invalid", "Collector is not on this collection");
+  }
+
+  const [bill] = await db
+    .select()
+    .from(bills)
+    .where(
+      and(
+        eq(bills.tenantId, tenantId),
+        eq(bills.collectionId, collectionId),
+        eq(bills.flatId, flatId),
+        eq(bills.isDeleted, false),
+        ne(bills.status, "void"),
+        ne(bills.status, "corrected"),
+      ),
+    )
+    .limit(1);
+  if (!bill) throw new AppError(404, "not_found", "Bill not found");
+  if (bill.status === "paid") {
+    throw new AppError(400, "already_paid", "Bill is already paid");
+  }
+
+  const [pending] = await db
+    .select()
+    .from(payments)
+    .where(
+      and(
+        eq(payments.billId, bill.id),
+        eq(payments.status, "pending"),
+        eq(payments.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (pending) {
+    throw new AppError(
+      400,
+      "already_pending",
+      "A payment is already waiting for admin review",
+    );
+  }
+
+  const id = crypto.randomUUID();
+  await db.insert(payments).values({
+    id,
+    tenantId,
+    billId: bill.id,
+    flatId: bill.flatId,
+    amountPaise: bill.amountPaise,
+    method: "cash",
+    status: "pending",
+    collectorId: collector.id,
+    collectorName: collector.name,
+    createdBy: actorUserId,
+    updatedBy: actorUserId,
+  });
+
+  await recordAudit({
+    tenantId,
+    actorUserId,
+    action: "payment.proof_submitted",
+    entityType: "payment",
+    entityId: id,
+    meta: {
+      billId: bill.id,
+      method: "cash",
+      collectorId: collector.id,
+    },
+  });
+
+  const [flat] = await db.select().from(flats).where(eq(flats.id, bill.flatId)).limit(1);
+  const [row] = await db.select().from(payments).where(eq(payments.id, id)).limit(1);
+  return {
+    id: row!.id,
+    billId: row!.billId,
+    flatId: row!.flatId,
+    flatNumber: flat?.number ?? null,
+    amountPaise: row!.amountPaise,
+    method: row!.method,
+    status: row!.status,
+    receiptNumber: row!.receiptNumber,
+    proofUrl: null as string | null,
+    reviewNote: row!.reviewNote,
+    collectorId: row!.collectorId,
+    collectorName: row!.collectorName,
+    createdAt: row!.createdAt,
+  };
+}
+
+/** Resolve collector for staff office record against a fund collection bill. */
+export async function resolveCollectionCollector(
+  tenantId: string,
+  collectionId: string,
+  collectorId: string | null | undefined,
+): Promise<{ collectorId: string; collectorName: string } | null> {
+  const [c] = await db
+    .select()
+    .from(fundCollections)
+    .where(
+      and(
+        eq(fundCollections.id, collectionId),
+        eq(fundCollections.tenantId, tenantId),
+        eq(fundCollections.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (!c) return null;
+  if (!c.acceptCash) return null;
+  if (!collectorId) {
+    throw new AppError(
+      400,
+      "collector_required",
+      "Pick who received the cash for this collection",
+    );
+  }
+  const [collector] = await db
+    .select()
+    .from(fundCollectionCollectors)
+    .where(
+      and(
+        eq(fundCollectionCollectors.id, collectorId),
+        eq(fundCollectionCollectors.collectionId, collectionId),
+        eq(fundCollectionCollectors.tenantId, tenantId),
+        eq(fundCollectionCollectors.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (!collector) {
+    throw new AppError(400, "collector_invalid", "Collector is not on this collection");
+  }
+  return { collectorId: collector.id, collectorName: collector.name };
 }
 
 export async function addReduction(

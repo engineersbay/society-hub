@@ -1,6 +1,11 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import type { FundCollectionDetailDto, PaymentAccountDto } from "@society-hub/types";
+import type {
+  FlatDto,
+  FundCollectionDetailDto,
+  FundDonorKind,
+  PaymentAccountDto,
+} from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
 import { ShPage, ShPageHeader } from "@society-hub/ui";
 import { useAuth } from "../auth";
@@ -19,21 +24,39 @@ export function FundCollectionPage() {
   const staffView = canUseAdminMode(user?.role) && mode === "admin";
   const [detail, setDetail] = useState<FundCollectionDetailDto | null>(null);
   const [account, setAccount] = useState<PaymentAccountDto | null>(null);
+  const [flats, setFlats] = useState<FlatDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
-  const [receiptAmount, setReceiptAmount] = useState("");
-  const [receiptDonor, setReceiptDonor] = useState("");
-  const [showReceipt, setShowReceipt] = useState(false);
+  const [payMode, setPayMode] = useState<"gpay" | "cash">("gpay");
+  const [cashCollectorId, setCashCollectorId] = useState("");
+  const [officeCollectorId, setOfficeCollectorId] = useState("");
+  const [officeBillId, setOfficeBillId] = useState<string | null>(null);
+
+  const [showDonation, setShowDonation] = useState(false);
+  const [donationAmount, setDonationAmount] = useState("");
+  const [donationKind, setDonationKind] = useState<FundDonorKind>("external");
+  const [donationFlatId, setDonationFlatId] = useState("");
+  const [donationName, setDonationName] = useState("");
+  const [donationLabel, setDonationLabel] = useState("Politician");
+  const [donationLabelOther, setDonationLabelOther] = useState("");
+  const [donationNote, setDonationNote] = useState("");
 
   function load() {
     setError(null);
     client
       .getFundCollection(id)
-      .then(setDetail)
+      .then((d) => {
+        setDetail(d);
+        if (d.acceptGpay) setPayMode("gpay");
+        else if (d.acceptCash) setPayMode("cash");
+        if (d.collectors[0] && !cashCollectorId) {
+          setCashCollectorId(d.collectors[0].id);
+        }
+      })
       .catch((err) =>
         setError(
           err instanceof ApiClientError ? err.body.message : "Collection not found",
@@ -45,6 +68,11 @@ export function FundCollectionPage() {
     load();
     client.getPaymentAccount().then(setAccount).catch(() => setAccount(null));
   }, [id, client]);
+
+  useEffect(() => {
+    if (!staffView) return;
+    client.listFlats().then(setFlats).catch(() => setFlats([]));
+  }, [staffView, client]);
 
   async function issue() {
     setBusy(true);
@@ -93,7 +121,29 @@ export function FundCollectionPage() {
     }
   }
 
+  async function submitCash() {
+    if (!cashCollectorId) {
+      setError("Choose who you paid cash to.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await client.submitFundCashClaim(id, { collectorId: cashCollectorId });
+      setMessage("Cash payment submitted for approval.");
+      load();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Submit failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function recordOffice(charge: FundCollectionDetailDto["charges"][0]) {
+    if (detail?.acceptCash) {
+      setOfficeBillId(charge.billId);
+      setOfficeCollectorId(detail.collectors[0]?.id ?? "");
+      return;
+    }
     setBusy(true);
     try {
       await client.recordPayment({
@@ -111,22 +161,56 @@ export function FundCollectionPage() {
     }
   }
 
-  async function addReceipt(e: FormEvent) {
+  async function confirmOfficeRecord() {
+    const charge = detail?.charges.find((c) => c.billId === officeBillId);
+    if (!charge) return;
+    setBusy(true);
+    try {
+      await client.recordPayment({
+        billId: charge.billId,
+        flatId: charge.flatId,
+        amountPaise: charge.amountPaise,
+        method: "cash",
+        collectorId: officeCollectorId || null,
+      });
+      setOfficeBillId(null);
+      setOfficeCollectorId("");
+      setMessage("Recorded as received.");
+      load();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.body.message : "Record failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addDonation(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
+      const label =
+        donationLabel === "Other" ? donationLabelOther.trim() : donationLabel;
       await client.addFundReceipt(id, {
-        amountPaise: Math.round(Number(receiptAmount) * 100),
-        donorName: receiptDonor.trim() || null,
+        amountPaise: Math.round(Number(donationAmount) * 100),
+        donorKind: donationKind,
+        flatId: donationKind === "flat" ? donationFlatId || null : null,
+        donorName: donationKind === "external" ? donationName.trim() : null,
+        donorLabel: donationKind === "external" ? label || null : null,
+        note: donationNote.trim() || null,
         receivedOn: new Date().toISOString().slice(0, 10),
       });
-      setShowReceipt(false);
-      setReceiptAmount("");
-      setReceiptDonor("");
-      setMessage("Receipt recorded.");
+      setShowDonation(false);
+      setDonationAmount("");
+      setDonationName("");
+      setDonationLabel("Politician");
+      setDonationLabelOther("");
+      setDonationNote("");
+      setDonationFlatId("");
+      setDonationKind("external");
+      setMessage("Donation recorded.");
       load();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.body.message : "Receipt failed");
+      setError(err instanceof ApiClientError ? err.body.message : "Donation failed");
     } finally {
       setBusy(false);
     }
@@ -147,6 +231,17 @@ export function FundCollectionPage() {
 
   const canOffline =
     account && (account.acceptOfflineUpi || account.acceptBankTransfer);
+  const showGpay = Boolean(detail?.acceptGpay);
+  const showCash = Boolean(detail?.acceptCash);
+
+  function paymentHint(c: FundCollectionDetailDto["charges"][0]) {
+    if (!c.paymentMethod) return null;
+    if (c.paymentMethod === "cash") {
+      return c.collectorName ? `Cash · ${c.collectorName}` : "Cash";
+    }
+    if (c.paymentMethod === "upi") return "Google Pay";
+    return c.paymentMethod;
+  }
 
   return (
     <ShPage wide>
@@ -169,12 +264,16 @@ export function FundCollectionPage() {
 
       {detail && (
         <>
-          <section className="mb-5 grid gap-3 sm:grid-cols-4">
+          <section className="mb-5 grid gap-3 sm:grid-cols-5">
             <div className="rounded-xl border border-[var(--sand)]/80 bg-white p-3">
               <p className="text-xs text-black/45">Collected</p>
               <p className="font-display text-2xl text-[var(--success)]">
                 {rupees(detail.collectedPaise)}
               </p>
+            </div>
+            <div className="rounded-xl border border-[var(--sand)]/80 bg-white p-3">
+              <p className="text-xs text-black/45">Donations</p>
+              <p className="font-display text-2xl">{rupees(detail.donationsPaise)}</p>
             </div>
             <div className="rounded-xl border border-[var(--sand)]/80 bg-white p-3">
               <p className="text-xs text-black/45">Awaiting</p>
@@ -192,6 +291,22 @@ export function FundCollectionPage() {
             </div>
           </section>
 
+          <p className="mb-4 text-sm text-black/55">
+            Accepted:{" "}
+            {[
+              detail.acceptGpay ? "Google Pay" : null,
+              detail.acceptCash
+                ? `Cash${
+                    detail.collectors.length
+                      ? ` (${detail.collectors.map((c) => c.name).join(", ")})`
+                      : ""
+                  }`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "None"}
+          </p>
+
           {staffView && detail.status === "open" && (
             <div className="mb-4 flex flex-wrap gap-2">
               {detail.perFlatPaise ? (
@@ -208,9 +323,10 @@ export function FundCollectionPage() {
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => setShowReceipt(true)}
+                data-testid="funds-add-donation"
+                onClick={() => setShowDonation(true)}
               >
-                Record receipt
+                Add donation
               </button>
               <button
                 type="button"
@@ -252,6 +368,7 @@ export function FundCollectionPage() {
                         <p className="text-sm text-black/55">{rupees(c.amountPaise)}</p>
                         <p className={`text-sm font-medium ${chargeStatusClass(c.status)}`}>
                           {chargeStatusLabel(c.status)}
+                          {paymentHint(c) ? ` · ${paymentHint(c)}` : ""}
                         </p>
                         {c.reviewNote && (
                           <p className="mt-1 text-sm text-[var(--danger)]">{c.reviewNote}</p>
@@ -312,41 +429,101 @@ export function FundCollectionPage() {
                     </div>
                     {!staffView &&
                       (c.status === "unpaid" || c.status === "rejected") &&
-                      canOffline && (
+                      (showGpay || showCash) && (
                         <div className="mt-3 space-y-2 border-t border-[var(--sand)]/60 pt-3">
-                          {account?.acceptOfflineUpi && account.upiId && (
-                            <p className="text-sm">UPI: {account.upiId}</p>
+                          {(showGpay || showCash) && (
+                            <div className="flex flex-wrap gap-3 text-sm">
+                              {showGpay && (
+                                <label className="flex items-center gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`pay-${c.billId}`}
+                                    checked={payMode === "gpay"}
+                                    onChange={() => setPayMode("gpay")}
+                                  />
+                                  Google Pay
+                                </label>
+                              )}
+                              {showCash && (
+                                <label className="flex items-center gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`pay-${c.billId}`}
+                                    checked={payMode === "cash"}
+                                    onChange={() => setPayMode("cash")}
+                                  />
+                                  Cash
+                                </label>
+                              )}
+                            </div>
                           )}
-                          {account?.acceptBankTransfer && account.accountNumber && (
-                            <p className="text-sm">
-                              Bank: {account.accountName} · {account.accountNumber} ·{" "}
-                              {account.ifsc}
+                          {payMode === "gpay" && showGpay && canOffline && (
+                            <>
+                              {account?.acceptOfflineUpi && account.upiId && (
+                                <p className="text-sm">UPI: {account.upiId}</p>
+                              )}
+                              {account?.acceptBankTransfer && account.accountNumber && (
+                                <p className="text-sm">
+                                  Bank: {account.accountName} · {account.accountNumber} ·{" "}
+                                  {account.ifsc}
+                                </p>
+                              )}
+                              <label className="label" htmlFor={`proof-${c.billId}`}>
+                                Screenshot
+                              </label>
+                              <input
+                                id={`proof-${c.billId}`}
+                                type="file"
+                                accept="image/*"
+                                data-testid="funds-proof-file"
+                                onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                data-testid="funds-i-have-paid"
+                                disabled={busy}
+                                onClick={() => void submitProof(c.billId)}
+                              >
+                                I have paid
+                              </button>
+                            </>
+                          )}
+                          {payMode === "gpay" && showGpay && !canOffline && (
+                            <p className="text-sm text-[var(--danger)]">
+                              Society has not published a UPI ID yet.
                             </p>
                           )}
-                          {account?.acceptOnline && (
-                            <p className="text-xs text-black/45">
-                              Online payment is not available yet.
-                            </p>
+                          {payMode === "cash" && showCash && (
+                            <>
+                              <label className="label" htmlFor={`collector-${c.billId}`}>
+                                Paid cash to
+                              </label>
+                              <select
+                                id={`collector-${c.billId}`}
+                                className="input"
+                                value={cashCollectorId}
+                                onChange={(e) => setCashCollectorId(e.target.value)}
+                                data-testid="funds-cash-collector"
+                              >
+                                <option value="">Select…</option>
+                                {detail.collectors.map((col) => (
+                                  <option key={col.id} value={col.id}>
+                                    {col.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                data-testid="funds-i-paid-cash"
+                                disabled={busy}
+                                onClick={() => void submitCash()}
+                              >
+                                I paid cash
+                              </button>
+                            </>
                           )}
-                          <label className="label" htmlFor={`proof-${c.billId}`}>
-                            Screenshot
-                          </label>
-                          <input
-                            id={`proof-${c.billId}`}
-                            type="file"
-                            accept="image/*"
-                            data-testid="funds-proof-file"
-                            onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            data-testid="funds-i-have-paid"
-                            disabled={busy}
-                            onClick={() => void submitProof(c.billId)}
-                          >
-                            I have paid
-                          </button>
                         </div>
                       )}
                   </li>
@@ -356,13 +533,20 @@ export function FundCollectionPage() {
           </section>
 
           {detail.receipts.length > 0 && (
-            <section className="mb-6">
-              <h2 className="mb-2 font-display text-lg">Receipts</h2>
+            <section className="mb-6" data-testid="funds-donations">
+              <h2 className="mb-2 font-display text-lg">Donations</h2>
               <ul className="space-y-1 text-sm">
                 {detail.receipts.map((r) => (
                   <li key={r.id} className="flex justify-between gap-2">
                     <span>
-                      {r.donorName || "Receipt"} · {r.receivedOn}
+                      {r.donorKind === "flat"
+                        ? `Flat ${r.flatNumber ?? "—"}${
+                            r.donorName ? ` · ${r.donorName}` : ""
+                          }`
+                        : `${r.donorName ?? "Donor"}${
+                            r.donorLabel ? ` · ${r.donorLabel}` : ""
+                          }`}{" "}
+                      · {r.receivedOn}
                     </span>
                     <span>{rupees(r.amountPaise)}</span>
                   </li>
@@ -373,31 +557,110 @@ export function FundCollectionPage() {
         </>
       )}
 
-      {showReceipt && (
+      {showDonation && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4">
           <form
-            onSubmit={addReceipt}
+            onSubmit={addDonation}
             className="w-full max-w-sm rounded-xl bg-white p-5 shadow-lg"
+            data-testid="funds-donation-form"
           >
-            <h3 className="font-display text-lg">Record receipt</h3>
+            <h3 className="font-display text-lg">Add donation</h3>
+            <p className="mt-1 text-xs text-black/50">
+              Extra money — does not mark a flat’s contribution as paid.
+            </p>
             <label className="label mt-3">Amount (₹)</label>
             <input
               className="input"
               required
-              value={receiptAmount}
-              onChange={(e) => setReceiptAmount(e.target.value)}
+              value={donationAmount}
+              onChange={(e) => setDonationAmount(e.target.value)}
+              data-testid="funds-donation-amount"
             />
-            <label className="label mt-3">Donor name</label>
+            <fieldset className="mt-3 space-y-2">
+              <legend className="text-sm font-medium">Donor</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="donor-kind"
+                  checked={donationKind === "flat"}
+                  onChange={() => setDonationKind("flat")}
+                />
+                Flat owner
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="donor-kind"
+                  checked={donationKind === "external"}
+                  onChange={() => setDonationKind("external")}
+                />
+                Someone else
+              </label>
+            </fieldset>
+            {donationKind === "flat" ? (
+              <>
+                <label className="label mt-3" htmlFor="donation-flat">
+                  Flat
+                </label>
+                <select
+                  id="donation-flat"
+                  className="input"
+                  required
+                  value={donationFlatId}
+                  onChange={(e) => setDonationFlatId(e.target.value)}
+                  data-testid="funds-donation-flat"
+                >
+                  <option value="">Select…</option>
+                  {flats.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.number}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <>
+                <label className="label mt-3">Name</label>
+                <input
+                  className="input"
+                  required
+                  value={donationName}
+                  onChange={(e) => setDonationName(e.target.value)}
+                  data-testid="funds-donation-name"
+                />
+                <label className="label mt-3">Who they are</label>
+                <select
+                  className="input"
+                  value={donationLabel}
+                  onChange={(e) => setDonationLabel(e.target.value)}
+                  data-testid="funds-donation-label"
+                >
+                  <option value="Politician">Politician</option>
+                  <option value="Builder">Builder</option>
+                  <option value="Other">Other</option>
+                </select>
+                {donationLabel === "Other" && (
+                  <input
+                    className="input mt-2"
+                    required
+                    placeholder="e.g. Sponsor"
+                    value={donationLabelOther}
+                    onChange={(e) => setDonationLabelOther(e.target.value)}
+                  />
+                )}
+              </>
+            )}
+            <label className="label mt-3">Note (optional)</label>
             <input
               className="input"
-              value={receiptDonor}
-              onChange={(e) => setReceiptDonor(e.target.value)}
+              value={donationNote}
+              onChange={(e) => setDonationNote(e.target.value)}
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 className="btn btn-ghost"
-                onClick={() => setShowReceipt(false)}
+                onClick={() => setShowDonation(false)}
               >
                 Cancel
               </button>
@@ -409,6 +672,43 @@ export function FundCollectionPage() {
         </div>
       )}
 
+      {officeBillId && detail && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-lg">
+            <h3 className="font-display text-lg">Who received the cash?</h3>
+            <select
+              className="input mt-3"
+              value={officeCollectorId}
+              onChange={(e) => setOfficeCollectorId(e.target.value)}
+              data-testid="funds-office-collector"
+            >
+              <option value="">Select…</option>
+              {detail.collectors.map((col) => (
+                <option key={col.id} value={col.id}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setOfficeBillId(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || !officeCollectorId}
+                onClick={() => void confirmOfficeRecord()}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </ShPage>
   );
 }

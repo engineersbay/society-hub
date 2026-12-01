@@ -67,6 +67,9 @@ export function FundsPage() {
   const [perFlat, setPerFlat] = useState("");
   const [target, setTarget] = useState("");
   const [notes, setNotes] = useState("");
+  const [acceptGpay, setAcceptGpay] = useState(true);
+  const [acceptCash, setAcceptCash] = useState(false);
+  const [collectors, setCollectors] = useState<string[]>([""]);
 
   const [showReduction, setShowReduction] = useState(false);
   const [kind, setKind] = useState<FundReductionKind>("security");
@@ -133,18 +136,25 @@ export function FundsPage() {
     setBusy(true);
     setError(null);
     try {
+      const collectorNames = collectors.map((n) => n.trim()).filter(Boolean);
       const created = await client.createFundCollection({
         fy,
         title: title.trim(),
         notes: notes.trim() || null,
         perFlatPaise: perFlat ? Math.round(Number(perFlat) * 100) : null,
         targetPaise: target ? Math.round(Number(target) * 100) : null,
+        acceptGpay,
+        acceptCash,
+        collectors: acceptCash ? collectorNames : [],
       });
       setShowStart(false);
       setTitle("");
       setPerFlat("");
       setTarget("");
       setNotes("");
+      setAcceptGpay(true);
+      setAcceptCash(false);
+      setCollectors([""]);
       setMessage(`Started “${created.title}”.`);
       load();
     } catch (err) {
@@ -451,6 +461,11 @@ export function FundsPage() {
                       </div>
                       <div className="text-right text-sm">
                         <p className="text-[var(--success)]">{rupees(c.collectedPaise)}</p>
+                        {c.donationsPaise > 0 && (
+                          <p className="text-black/55">
+                            +{rupees(c.donationsPaise)} donations
+                          </p>
+                        )}
                         {c.awaitingPaise > 0 && (
                           <p className="text-[var(--saffron)]">
                             {rupees(c.awaitingPaise)} awaiting
@@ -598,6 +613,72 @@ export function FundsPage() {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
+            <fieldset className="mt-4 space-y-2">
+              <legend className="text-sm font-medium text-black/70">How families can pay</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={acceptGpay}
+                  onChange={(e) => setAcceptGpay(e.target.checked)}
+                  data-testid="funds-accept-gpay"
+                />
+                Google Pay (society UPI + screenshot)
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={acceptCash}
+                  onChange={(e) => {
+                    setAcceptCash(e.target.checked);
+                    if (e.target.checked && collectors.every((c) => !c.trim())) {
+                      setCollectors([""]);
+                    }
+                  }}
+                  data-testid="funds-accept-cash"
+                />
+                Cash
+              </label>
+            </fieldset>
+            {acceptCash && (
+              <div className="mt-3 space-y-2" data-testid="funds-collectors">
+                <p className="text-xs text-black/50">
+                  Names of people who receive cash for this collection.
+                </p>
+                {collectors.map((name, idx) => (
+                  <div key={idx} className="flex gap-2">
+                    <input
+                      className="input"
+                      placeholder="Collector name"
+                      value={name}
+                      onChange={(e) => {
+                        const next = [...collectors];
+                        next[idx] = e.target.value;
+                        setCollectors(next);
+                      }}
+                      data-testid="funds-collector-name"
+                    />
+                    {collectors.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() =>
+                          setCollectors(collectors.filter((_, i) => i !== idx))
+                        }
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setCollectors([...collectors, ""])}
+                >
+                  Add collector
+                </button>
+              </div>
+            )}
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" className="btn btn-ghost" onClick={() => setShowStart(false)}>
                 Cancel

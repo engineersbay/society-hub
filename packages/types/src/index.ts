@@ -624,6 +624,8 @@ export type PaymentDto = {
   receiptNumber: string | null;
   proofUrl: string | null;
   reviewNote: string | null;
+  collectorId: string | null;
+  collectorName: string | null;
   createdAt: string;
 };
 
@@ -679,6 +681,14 @@ export type FundReductionKind =
 
 export type FundCollectionStatus = "open" | "closed";
 
+export type FundCollectorDto = {
+  id: string;
+  name: string;
+  sortOrder: number;
+};
+
+export type FundDonorKind = "flat" | "external";
+
 export type FundCollectionCardDto = {
   id: string;
   title: string;
@@ -690,6 +700,7 @@ export type FundCollectionCardDto = {
   collectedPaise: number;
   awaitingPaise: number;
   outstandingPaise: number;
+  donationsPaise: number;
 };
 
 export type FundInflowSliceDto = {
@@ -732,7 +743,11 @@ export type FundReceiptDto = {
   id: string;
   collectionId: string;
   amountPaise: number;
+  donorKind: FundDonorKind;
+  flatId: string | null;
+  flatNumber: string | null;
   donorName: string | null;
+  donorLabel: string | null;
   note: string | null;
   receivedOn: string;
   createdAt: string;
@@ -751,6 +766,9 @@ export type FundChargeRowDto = {
   collectionTitle: string | null;
   residentName: string | null;
   reviewNote: string | null;
+  /** Method of the pending or latest relevant payment, when known. */
+  paymentMethod: PaymentMethod | null;
+  collectorName: string | null;
 };
 
 export type FundSummaryDto = {
@@ -787,10 +805,14 @@ export type FundCollectionDetailDto = {
   status: FundCollectionStatus;
   perFlatPaise: number | null;
   targetPaise: number | null;
+  acceptGpay: boolean;
+  acceptCash: boolean;
+  collectors: FundCollectorDto[];
   issuedPaise: number;
   collectedPaise: number;
   awaitingPaise: number;
   outstandingPaise: number;
+  donationsPaise: number;
   receipts: FundReceiptDto[];
   reductions: FundReductionDto[];
   /** Staff: all flats. Resident: only own flat when billed. */
