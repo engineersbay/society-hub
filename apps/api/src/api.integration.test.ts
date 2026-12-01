@@ -2352,6 +2352,21 @@ describe("api integration", () => {
     });
     expect(noRateAdvance.status).toBe(404);
 
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaise: null })
+      .where(eq(flatsTable.id, flatId!));
+    const missingRate = await fetch(`${base}/v1/bills/advance`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({ flatId, months: 6, startYm }),
+    });
+    expect(missingRate.status).toBe(400);
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaise: 250_000 })
+      .where(eq(flatsTable.id, flatId!));
+
     const advance = await fetch(`${base}/v1/bills/advance`, {
       method: "POST",
       headers: aAuth,
@@ -2440,11 +2455,11 @@ describe("api integration", () => {
     });
     expect(noAmount.status).toBe(400);
 
-    await fetch(`${base}/v1/admin/flats/${flatId}`, {
-      method: "PATCH",
-      headers: aAuth,
-      body: JSON.stringify({ maintenancePaise: 250_000 }),
-    });
+    // Leave no prepaid window so later bill tests are not skipped.
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaise: null, maintenancePaidThroughYm: null })
+      .where(eq(flatsTable.id, flatId!));
   });
 
   test("notices: admin publishes, resident sees it, marks read", async () => {
