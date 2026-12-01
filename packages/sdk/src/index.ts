@@ -1114,6 +1114,7 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       amountPaise: number;
       method: string;
       receiptNumber?: string | null;
+      collectorId?: string | null;
     }) =>
       request<PaymentDto>("/v1/payments", {
         method: "POST",
@@ -1151,6 +1152,9 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       notes?: string | null;
       perFlatPaise?: number | null;
       targetPaise?: number | null;
+      acceptGpay?: boolean;
+      acceptCash?: boolean;
+      collectors?: string[];
     }) =>
       request<FundCollectionDetailDto>("/v1/funds/collections", {
         method: "POST",
@@ -1167,12 +1171,20 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       id: string,
       body: {
         amountPaise: number;
+        donorKind?: "flat" | "external";
+        flatId?: string | null;
         donorName?: string | null;
+        donorLabel?: string | null;
         note?: string | null;
         receivedOn: string;
       },
     ) =>
       request<FundReceiptDto>(`/v1/funds/collections/${id}/receipts`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    submitFundCashClaim: (id: string, body: { collectorId: string }) =>
+      request<PaymentDto>(`/v1/funds/collections/${id}/cash-claims`, {
         method: "POST",
         body: JSON.stringify(body),
       }),

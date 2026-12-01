@@ -419,4 +419,271 @@ describe("society funds", () => {
       });
     }
   });
+
+  test("cash collectors, cash claim approve, donations, gpay off, cross-tenant", async () => {
+    const admin = await otpLogin("9999999999");
+    const resident = await otpLogin("8888888888");
+    const aAuth = {
+      Authorization: `Bearer ${admin.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const rAuth = {
+      Authorization: `Bearer ${resident.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const fy = currentFyStartYear();
+    const title = `Festival ${Date.now()}`;
+
+    const badCash = await fetch(`${base}/v1/funds/collections`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        fy,
+        title: `Bad cash ${Date.now()}`,
+        perFlatPaise: 400000,
+        acceptGpay: false,
+        acceptCash: true,
+        collectors: [],
+      }),
+    });
+    expect(badCash.status).toBe(400);
+
+    const created = await fetch(`${base}/v1/funds/collections`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        fy,
+        title,
+        perFlatPaise: 400000,
+        acceptGpay: false,
+        acceptCash: true,
+        collectors: ["Ramesh", "Sita"],
+      }),
+    });
+    expect(created.status).toBe(200);
+    const collection = (await created.json()) as FundCollectionDetailDto;
+    expect(collection.acceptGpay).toBe(false);
+    expect(collection.acceptCash).toBe(true);
+    expect(collection.collectors.map((c) => c.name)).toEqual(["Ramesh", "Sita"]);
+
+    const residentFlatId = resident.user.flatId;
+    expect(residentFlatId).toBeTruthy();
+
+    const issued = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/issue`,
+      {
+        method: "POST",
+        headers: aAuth,
+        body: JSON.stringify({ flatIds: [residentFlatId] }),
+      },
+    );
+    expect(issued.status).toBe(200);
+    expect(await issued.json()).toMatchObject({ created: 1 });
+
+    const detail = (await (
+      await fetch(`${base}/v1/funds/collections/${collection.id}`, {
+        headers: rAuth,
+      })
+    ).json()) as FundCollectionDetailDto;
+    const charge = detail.charges[0];
+    expect(charge).toBeTruthy();
+    expect(charge!.status).toBe("unpaid");
+
+    const form = new FormData();
+    form.append("billId", charge!.billId);
+    form.append(
+      "file",
+      new File([new Uint8Array([1, 2, 3])], "x.png", { type: "image/png" }),
+    );
+    const gpayOff = await fetch(`${base}/v1/payments/offline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${resident.tokens.accessToken}` },
+      body: form,
+    });
+    expect(gpayOff.status).toBe(400);
+    expect(((await gpayOff.json()) as { code: string }).code).toBe("gpay_disabled");
+
+    const claim = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/cash-claims`,
+      {
+        method: "POST",
+        headers: rAuth,
+        body: JSON.stringify({ collectorId: collection.collectors[0]!.id }),
+      },
+    );
+    expect(claim.status).toBe(200);
+    const claimBody = (await claim.json()) as {
+      status: string;
+      method: string;
+      collectorName: string | null;
+      id: string;
+    };
+    expect(claimBody).toMatchObject({
+      status: "pending",
+      method: "cash",
+      collectorName: "Ramesh",
+    });
+
+    const awaiting = (await (
+      await fetch(`${base}/v1/funds/collections/${collection.id}`, {
+        headers: aAuth,
+      })
+    ).json()) as FundCollectionDetailDto;
+    const awaitingCharge = awaiting.charges.find((c) => c.flatId === residentFlatId)!;
+    expect(awaitingCharge.status).toBe("awaiting");
+    expect(awaitingCharge.paymentMethod).toBe("cash");
+    expect(awaitingCharge.collectorName).toBe("Ramesh");
+    expect(awaitingCharge.pendingPaymentId).toBe(claimBody.id);
+
+    const ack = await fetch(`${base}/v1/payments/${claimBody.id}/acknowledge`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({}),
+    });
+    expect(ack.status).toBe(200);
+
+    const afterAck = (await (
+      await fetch(`${base}/v1/funds/collections/${collection.id}`, {
+        headers: aAuth,
+      })
+    ).json()) as FundCollectionDetailDto;
+    expect(afterAck.collectedPaise).toBeGreaterThanOrEqual(400000);
+    expect(
+      afterAck.charges.find((c) => c.flatId === residentFlatId)?.status,
+    ).toBe("received");
+
+    const flatsRes = await fetch(`${base}/v1/admin/flats`, { headers: aAuth });
+    const flatList = (await flatsRes.json()) as FlatDto[];
+    const donateFlat = flatList[0]!;
+    const flatDonation = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/receipts`,
+      {
+        method: "POST",
+        headers: aAuth,
+        body: JSON.stringify({
+          amountPaise: 500000,
+          donorKind: "flat",
+          flatId: donateFlat.id,
+          receivedOn: `${fy}-06-01`,
+        }),
+      },
+    );
+    expect(flatDonation.status).toBe(200);
+    const flatDonationBody = (await flatDonation.json()) as {
+      donorKind: string;
+      flatId: string | null;
+      amountPaise: number;
+    };
+    expect(flatDonationBody).toMatchObject({
+      donorKind: "flat",
+      flatId: donateFlat.id,
+      amountPaise: 500000,
+    });
+
+    const afterFlatDonation = (await (
+      await fetch(`${base}/v1/funds/collections/${collection.id}`, {
+        headers: aAuth,
+      })
+    ).json()) as FundCollectionDetailDto;
+    expect(afterFlatDonation.donationsPaise).toBeGreaterThanOrEqual(500000);
+    // Donation must not mark an unpaid flat's contribution bill as paid
+    if (donateFlat.id !== residentFlatId) {
+      const unpaidCharge = afterFlatDonation.charges.find(
+        (c) => c.flatId === donateFlat.id,
+      );
+      if (unpaidCharge) expect(unpaidCharge.status).not.toBe("received");
+    } else {
+      // Resident flat was already received via cash claim — donation is extra
+      expect(
+        afterFlatDonation.charges.find((c) => c.flatId === residentFlatId)?.status,
+      ).toBe("received");
+      expect(afterFlatDonation.donationsPaise).toBeGreaterThanOrEqual(500000);
+    }
+
+    const externalBad = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/receipts`,
+      {
+        method: "POST",
+        headers: aAuth,
+        body: JSON.stringify({
+          amountPaise: 100000,
+          donorKind: "external",
+          donorName: "Suresh Patil",
+          receivedOn: `${fy}-06-02`,
+        }),
+      },
+    );
+    expect(externalBad.status).toBe(400);
+
+    const externalOk = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/receipts`,
+      {
+        method: "POST",
+        headers: aAuth,
+        body: JSON.stringify({
+          amountPaise: 2500000,
+          donorKind: "external",
+          donorName: "Suresh Patil",
+          donorLabel: "Politician",
+          receivedOn: `${fy}-06-02`,
+        }),
+      },
+    );
+    expect(externalOk.status).toBe(200);
+    expect(await externalOk.json()).toMatchObject({
+      donorKind: "external",
+      donorName: "Suresh Patil",
+      donorLabel: "Politician",
+      amountPaise: 2500000,
+    });
+
+    const otherTenant = crypto.randomUUID();
+    await db.insert(societies).values({
+      id: otherTenant,
+      name: `Other Cash Soc ${Date.now()}`,
+    });
+    const otherCollection = crypto.randomUUID();
+    await db.insert(fundCollections).values({
+      id: otherCollection,
+      tenantId: otherTenant,
+      fyStartYear: fy,
+      title: "Foreign cash",
+      status: "open",
+      acceptCash: true,
+      acceptGpay: false,
+    });
+    const crossClaim = await fetch(
+      `${base}/v1/funds/collections/${otherCollection}/cash-claims`,
+      {
+        method: "POST",
+        headers: rAuth,
+        body: JSON.stringify({ collectorId: collection.collectors[0]!.id }),
+      },
+    );
+    expect(crossClaim.status).toBe(404);
+
+    const crossDonation = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/receipts`,
+      {
+        method: "POST",
+        headers: aAuth,
+        body: JSON.stringify({
+          amountPaise: 1000,
+          donorKind: "flat",
+          flatId: crypto.randomUUID(),
+          receivedOn: `${fy}-06-03`,
+        }),
+      },
+    );
+    expect(crossDonation.status).toBe(404);
+
+    await db
+      .update(fundCollections)
+      .set({ isDeleted: true })
+      .where(eq(fundCollections.id, otherCollection));
+    await db
+      .update(societies)
+      .set({ isDeleted: true })
+      .where(eq(societies.id, otherTenant));
+  });
 });

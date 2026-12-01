@@ -661,6 +661,9 @@ export const payments = mysqlTable(
     proofBlobPath: varchar("proof_blob_path", { length: 500 }),
     proofContentType: varchar("proof_content_type", { length: 120 }),
     reviewNote: varchar("review_note", { length: 500 }),
+    /** Named cash collector on a fund collection (snapshot + id). */
+    collectorId: char("collector_id", { length: 36 }),
+    collectorName: varchar("collector_name", { length: 120 }),
     /** Stable key for CSV re-import of past fund collections. */
     importKey: varchar("import_key", { length: 200 }),
     ...timestamps,
@@ -684,9 +687,32 @@ export const fundCollections = mysqlTable(
     perFlatPaise: int("per_flat_paise"),
     targetPaise: int("target_paise"),
     status: mysqlEnum("status", ["open", "closed"]).notNull().default("open"),
+    /** Google Pay / UPI screenshot path for this collection. */
+    acceptGpay: boolean("accept_gpay").notNull().default(true),
+    /** Cash handed to a named collector for this collection. */
+    acceptCash: boolean("accept_cash").notNull().default(false),
     ...timestamps,
   },
   (t) => [index("fund_collections_tenant_fy_idx").on(t.tenantId, t.fyStartYear)],
+);
+
+/** People who may receive cash for a fund collection. */
+export const fundCollectionCollectors = mysqlTable(
+  "fund_collection_collectors",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    collectionId: char("collection_id", { length: 36 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    sortOrder: int("sort_order").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    index("fund_collection_collectors_tenant_collection_idx").on(
+      t.tenantId,
+      t.collectionId,
+    ),
+  ],
 );
 
 export const fundReceipts = mysqlTable(
@@ -696,7 +722,13 @@ export const fundReceipts = mysqlTable(
     tenantId: tenantId(),
     collectionId: char("collection_id", { length: 36 }).notNull(),
     amountPaise: int("amount_paise").notNull(),
+    donorKind: mysqlEnum("donor_kind", ["flat", "external"])
+      .notNull()
+      .default("external"),
+    flatId: char("flat_id", { length: 36 }),
     donorName: varchar("donor_name", { length: 200 }),
+    /** Politician / Builder / other short label for external donors. */
+    donorLabel: varchar("donor_label", { length: 80 }),
     note: varchar("note", { length: 500 }),
     receivedOn: date("received_on", { mode: "string" }).notNull(),
     importKey: varchar("import_key", { length: 200 }),

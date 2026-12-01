@@ -72,7 +72,7 @@
 |-------|---------|
 | `bills` | Period bill per flat; optional `collection_id` for a fund collection (null = maintenance) |
 | `bill_line_items` | Line amounts/descriptions |
-| `payments` | Offline UPI proof (pending review) or staff-recorded cash/cheque/NEFT; optional `import_key` for fund CSV re-import; Razorpay columns reserved for later |
+| `payments` | Offline UPI proof (pending review), resident cash claim (pending), or staff-recorded cash/cheque/NEFT; optional `import_key` for fund CSV; optional `collector_id` / `collector_name` when paid to a named cash collector |
 
 ### Society funds (financial year book)
 
@@ -80,8 +80,9 @@ Indian FY starts 1 April. `fy_start_year` 2025 means FY 2025–26.
 
 | Table | Purpose |
 |-------|---------|
-| `fund_collections` | Named collection thread (annual fund, sports, festival) for a FY |
-| `fund_receipts` | Extra / donation receipts against a collection (staff-entered; counts as received) |
+| `fund_collections` | Named collection thread (annual fund, sports, festival) for a FY; `accept_gpay` / `accept_cash` method flags |
+| `fund_collection_collectors` | Named people who may receive cash for a collection (`collection_id`, `name`, `sort_order`) |
+| `fund_receipts` | Extra / donation receipts against a collection (staff-entered; counts as received); `donor_kind` flat\|external, optional `flat_id`, `donor_label` |
 | `fund_reductions` | Money out: security pay, team payment, AMC, mandir puja, pujari salary, or `other` with typed title; optional payee |
 | `fund_years` | One row per society per FY — opening balance on 1 April |
 
@@ -341,6 +342,7 @@ Queued resident self-service registry edits awaiting staff review.
 - `bill_id`, `amount_paise`, `method`: upi | cash | cheque | neft | razorpay
 - `status`: pending | success | failed
 - `proof_blob_path` / `proof_content_type` for resident UPI screenshot
+- `collector_id` / `collector_name` — optional; set when cash was handed to a named fund collector
 - `review_note`; `receipt_number` on success
 
 ### notices / notice_attachments / notice_reads / notifications / audit_logs

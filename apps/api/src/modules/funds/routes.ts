@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import {
+  createFundCashClaimSchema,
   createFundCollectionSchema,
   createFundReceiptSchema,
   createFundReductionSchema,
@@ -28,6 +29,7 @@ import {
   issueCollection,
   listMyReductions,
   setOpeningBalance,
+  submitCashClaim,
   voidReduction,
 } from "./service";
 
@@ -91,6 +93,17 @@ export const fundRoutes = new Elysia({ prefix: "/v1/funds" })
     requireSocietyStaff(claims);
     const parsed = createFundReceiptSchema.parse(body);
     return addReceipt(claims.tenantId, claims.sub, params.id, parsed);
+  })
+  .post("/collections/:id/cash-claims", async ({ auth, params, body }) => {
+    const claims = requireAuth(auth);
+    const parsed = createFundCashClaimSchema.parse(body);
+    return submitCashClaim(
+      claims.tenantId,
+      claims.sub,
+      claims.flatId,
+      params.id,
+      parsed.collectorId,
+    );
   })
   .post("/collections/:id/close", async ({ auth, params }) => {
     const claims = requireAuth(auth);
