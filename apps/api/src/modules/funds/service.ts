@@ -390,13 +390,29 @@ export async function buildFundSummary(
   const collectionCards = [];
   const receipts = await loadReceiptsForCollections(tenantId, collectionIds);
   const receiptsByCollection = new Map<string, number>();
+  const receiptCountByCollection = new Map<string, number>();
   for (const r of receipts) {
+    receiptCountByCollection.set(
+      r.collectionId,
+      (receiptCountByCollection.get(r.collectionId) ?? 0) + 1,
+    );
     if (!dateInFy(r.receivedOn, fy)) continue;
     receiptsByCollection.set(
       r.collectionId,
       (receiptsByCollection.get(r.collectionId) ?? 0) + r.amountPaise,
     );
   }
+
+  const reductions = await loadReductions(tenantId, fy);
+  const reductionCountByCollection = new Map<string, number>();
+  for (const r of reductions) {
+    if (!r.collectionId) continue;
+    reductionCountByCollection.set(
+      r.collectionId,
+      (reductionCountByCollection.get(r.collectionId) ?? 0) + 1,
+    );
+  }
+
   for (const c of collections) {
     const rows = await loadBillsWithPayments(tenantId, {
       fy,
@@ -405,6 +421,10 @@ export async function buildFundSummary(
     allCollectionBillRows.push(...rows);
     const stats = sumReceivedInFy(rows, fy);
     const outstanding = Math.max(0, stats.issued - stats.received - stats.awaiting);
+    const hasEntries =
+      rows.length > 0 ||
+      (receiptCountByCollection.get(c.id) ?? 0) > 0 ||
+      (reductionCountByCollection.get(c.id) ?? 0) > 0;
     collectionCards.push({
       id: c.id,
       title: c.title,
@@ -417,13 +437,13 @@ export async function buildFundSummary(
       awaitingPaise: stats.awaiting,
       outstandingPaise: outstanding,
       donationsPaise: receiptsByCollection.get(c.id) ?? 0,
+      hasEntries,
     });
   }
 
   const receiptsInFy = receipts.filter((r) => dateInFy(r.receivedOn, fy));
   const receiptsPaise = receiptsInFy.reduce((s, r) => s + r.amountPaise, 0);
 
-  const reductions = await loadReductions(tenantId, fy);
   const reductionsInFy = reductions.filter((r) => dateInFy(r.spentOn, fy));
   const reductionsPaise = reductionsInFy.reduce((s, r) => s + r.amountPaise, 0);
 
@@ -872,6 +892,207 @@ export async function closeCollection(
     message: `Closed collection ${c.title}`,
   });
   return getCollectionDetail(tenantId, collectionId, { isStaff: true });
+}
+
+async function assertCollectionEmpty(tenantId: string, collectionId: string) {
+  const billRows = await db
+    .select({ id: bills.id })
+    .from(bills)
+    .where(
+      and(
+        eq(bills.tenantId, tenantId),
+        eq(bills.collectionId, collectionId),
+        eq(bills.isDeleted, false),
+        ne(bills.status, "void"),
+        ne(bills.status, "corrected"),
+      ),
+    )
+    .limit(1);
+  if (billRows.length > 0) {
+    throw new AppError(
+      400,
+      "collection_has_entries",
+      "Cannot change a collection that already has bills",
+    );
+  }
+  const receiptRows = await db
+    .select({ id: fundReceipts.id })
+    .from(fundReceipts)
+    .where(
+      and(
+        eq(fundReceipts.tenantId, tenantId),
+        eq(fundReceipts.collectionId, collectionId),
+        eq(fundReceipts.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (receiptRows.length > 0) {
+    throw new AppError(
+      400,
+      "collection_has_entries",
+      "Cannot change a collection that already has donations",
+    );
+  }
+  const reductionRows = await db
+    .select({ id: fundReductions.id })
+    .from(fundReductions)
+    .where(
+      and(
+        eq(fundReductions.tenantId, tenantId),
+        eq(fundReductions.collectionId, collectionId),
+        eq(fundReductions.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (reductionRows.length > 0) {
+    throw new AppError(
+      400,
+      "collection_has_entries",
+      "Cannot change a collection that already has reductions",
+    );
+  }
+}
+
+export async function updateCollection(
+  tenantId: string,
+  actorUserId: string,
+  collectionId: string,
+  input: {
+    title: string;
+    notes?: string | null;
+    perFlatPaise?: number | null;
+    targetPaise?: number | null;
+    acceptGpay?: boolean;
+    acceptCash?: boolean;
+    collectors?: string[];
+  },
+) {
+  const [c] = await db
+    .select()
+    .from(fundCollections)
+    .where(
+      and(
+        eq(fundCollections.id, collectionId),
+        eq(fundCollections.tenantId, tenantId),
+        eq(fundCollections.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (!c) throw new AppError(404, "not_found", "Collection not found");
+  await assertCollectionEmpty(tenantId, collectionId);
+
+  const acceptGpay = input.acceptGpay !== false;
+  const acceptCash = Boolean(input.acceptCash);
+  const collectorNames = (input.collectors ?? [])
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (!acceptGpay && !acceptCash) {
+    throw new AppError(
+      400,
+      "methods_required",
+      "Turn on Google Pay and/or Cash",
+    );
+  }
+  if (acceptCash && collectorNames.length === 0) {
+    throw new AppError(
+      400,
+      "collectors_required",
+      "Add at least one cash collector name",
+    );
+  }
+
+  await db
+    .update(fundCollections)
+    .set({
+      title: input.title.trim(),
+      notes: input.notes?.trim() || null,
+      perFlatPaise: input.perFlatPaise ?? null,
+      targetPaise: input.targetPaise ?? null,
+      acceptGpay,
+      acceptCash,
+      updatedBy: actorUserId,
+    })
+    .where(eq(fundCollections.id, collectionId));
+
+  await db
+    .update(fundCollectionCollectors)
+    .set({ isDeleted: true, updatedBy: actorUserId })
+    .where(
+      and(
+        eq(fundCollectionCollectors.tenantId, tenantId),
+        eq(fundCollectionCollectors.collectionId, collectionId),
+        eq(fundCollectionCollectors.isDeleted, false),
+      ),
+    );
+  if (acceptCash) {
+    for (let i = 0; i < collectorNames.length; i++) {
+      await db.insert(fundCollectionCollectors).values({
+        id: crypto.randomUUID(),
+        tenantId,
+        collectionId,
+        name: collectorNames[i]!,
+        sortOrder: i,
+        createdBy: actorUserId,
+        updatedBy: actorUserId,
+      });
+    }
+  }
+
+  await recordAudit({
+    tenantId,
+    actorUserId,
+    action: ActivityType.FUND_COLLECTION_UPDATED,
+    entityType: "fund_collection",
+    entityId: collectionId,
+    message: `Updated collection ${input.title}`,
+    meta: { acceptGpay, acceptCash, collectorCount: collectorNames.length },
+  });
+  return getCollectionDetail(tenantId, collectionId, { isStaff: true });
+}
+
+export async function deleteCollection(
+  tenantId: string,
+  actorUserId: string,
+  collectionId: string,
+) {
+  const [c] = await db
+    .select()
+    .from(fundCollections)
+    .where(
+      and(
+        eq(fundCollections.id, collectionId),
+        eq(fundCollections.tenantId, tenantId),
+        eq(fundCollections.isDeleted, false),
+      ),
+    )
+    .limit(1);
+  if (!c) throw new AppError(404, "not_found", "Collection not found");
+  await assertCollectionEmpty(tenantId, collectionId);
+
+  await db
+    .update(fundCollectionCollectors)
+    .set({ isDeleted: true, updatedBy: actorUserId })
+    .where(
+      and(
+        eq(fundCollectionCollectors.tenantId, tenantId),
+        eq(fundCollectionCollectors.collectionId, collectionId),
+        eq(fundCollectionCollectors.isDeleted, false),
+      ),
+    );
+  await db
+    .update(fundCollections)
+    .set({ isDeleted: true, updatedBy: actorUserId })
+    .where(eq(fundCollections.id, collectionId));
+
+  await recordAudit({
+    tenantId,
+    actorUserId,
+    action: ActivityType.FUND_COLLECTION_DELETED,
+    entityType: "fund_collection",
+    entityId: collectionId,
+    message: `Deleted collection ${c.title}`,
+  });
+  return { ok: true as const };
 }
 
 export async function addReceipt(

@@ -8,6 +8,7 @@ import {
   fundImportSchema,
   issueFundCollectionSchema,
   setFundOpeningBalanceSchema,
+  updateFundCollectionSchema,
 } from "@society-hub/validation";
 import {
   authPlugin,
@@ -23,6 +24,7 @@ import {
   buildImportTemplateCsv,
   closeCollection,
   createCollection,
+  deleteCollection,
   getCollectionDetail,
   getMaintenanceLedger,
   importFundRows,
@@ -30,6 +32,7 @@ import {
   listMyReductions,
   setOpeningBalance,
   submitCashClaim,
+  updateCollection,
   voidReduction,
 } from "./service";
 
@@ -76,6 +79,17 @@ export const fundRoutes = new Elysia({ prefix: "/v1/funds" })
       isStaff: staff,
       flatId: claims.flatId,
     });
+  })
+  .patch("/collections/:id", async ({ auth, params, body }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    const parsed = updateFundCollectionSchema.parse(body);
+    return updateCollection(claims.tenantId, claims.sub, params.id, parsed);
+  })
+  .delete("/collections/:id", async ({ auth, params }) => {
+    const claims = requireAuth(auth);
+    requireSocietyStaff(claims);
+    return deleteCollection(claims.tenantId, claims.sub, params.id);
   })
   .post("/collections/:id/issue", async ({ auth, params, body }) => {
     const claims = requireAuth(auth);
