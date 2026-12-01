@@ -20,9 +20,12 @@ import { ActivityType, AuditEntity, recordAudit } from "../../lib/audit";
 import { AppError } from "../../lib/errors";
 import { notifyUser } from "../../lib/notify";
 import { applyResidentProfilePatch } from "./apply-patch";
+import { pickChangedRegistry } from "./pick-changed-registry";
 import { upsertProfile } from "./upsert-profile";
 import { onboardResidentIntoTenant } from "../admin/onboard-resident";
 import { removeResidentFromTenant } from "../admin/remove-resident";
+
+export { pickChangedRegistry } from "./pick-changed-registry";
 
 type ProfilePatch = z.infer<typeof updateResidentProfileSchema>;
 
@@ -175,6 +178,19 @@ export async function submitProfileChangeRequest(input: {
 }): Promise<ProfileChangeRequestDto> {
   await assertRegistryPatchValid(input.tenantId, input.userId, input.registry);
   const membership = await findLiveMembership(input.tenantId, input.userId);
+  const live = await currentSnapshotForProposed(
+    input.tenantId,
+    input.userId,
+    input.registry as Record<string, unknown>,
+  );
+  const registry = pickChangedRegistry(input.registry, live);
+  if (!hasRegistryFields(registry)) {
+    throw new AppError(
+      400,
+      "no_changes",
+      "Nothing changed to submit for approval.",
+    );
+  }
 
   const [existing] = await db
     .select()
@@ -191,7 +207,7 @@ export async function submitProfileChangeRequest(input: {
     )
     .limit(1);
 
-  const proposedJson = JSON.stringify(input.registry);
+  const proposedJson = JSON.stringify(registry);
 
   if (existing) {
     await db

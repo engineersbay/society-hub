@@ -42,6 +42,30 @@ export function canPickComplaintFlat(
   return canUseAdminMode(role) && mode === "admin";
 }
 
+/** Paths available in Resident view (sidebar + nested detail routes). */
+const RESIDENT_PATH_PREFIXES = [
+  "/dashboard",
+  "/complaints",
+  "/bills",
+  "/payments",
+  "/funds",
+  "/notices",
+  "/notifications",
+  "/visitors",
+  "/parking",
+  "/bookings",
+  "/vehicles",
+  "/account",
+] as const;
+
+/** True when Resident view may keep showing this route. */
+export function isPathAllowedInResidentMode(pathname: string) {
+  const path = pathname.split("?")[0] || "/";
+  return RESIDENT_PATH_PREFIXES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+}
+
 const MODE_KEY = "sh_app_mode";
 
 type AppModeState = {

@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SocietyHubLogo } from "@society-hub/ui";
 import { useAuth } from "../auth";
-import { canUseAdminMode, useAppMode } from "../app-mode";
+import {
+  canUseAdminMode,
+  isPathAllowedInResidentMode,
+  useAppMode,
+} from "../app-mode";
 import { isSecurityRole } from "../lib/vehicle-access";
 import { Icon, type IconName } from "./icons";
 import { SocietySwitcher } from "./SocietySwitcher";
@@ -166,6 +170,16 @@ function NavRow({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }
 
 function ModeToggle() {
   const { mode, setMode } = useAppMode();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  function switchMode(next: "admin" | "resident") {
+    setMode(next);
+    if (next === "resident" && !isPathAllowedInResidentMode(location.pathname)) {
+      navigate("/dashboard", { replace: true });
+    }
+  }
+
   return (
     <div className="mb-4 space-y-1.5">
       <div
@@ -181,7 +195,7 @@ function ModeToggle() {
               ? "bg-white text-[var(--leaf-dark)] shadow-sm"
               : "text-[var(--ink)]/60 hover:text-[var(--leaf-dark)]",
           ].join(" ")}
-          onClick={() => setMode("admin")}
+          onClick={() => switchMode("admin")}
         >
           Admin view
         </button>
@@ -194,7 +208,7 @@ function ModeToggle() {
               ? "bg-white text-[var(--leaf-dark)] shadow-sm"
               : "text-[var(--ink)]/60 hover:text-[var(--leaf-dark)]",
           ].join(" ")}
-          onClick={() => setMode("resident")}
+          onClick={() => switchMode("resident")}
         >
           Resident view
         </button>
@@ -418,6 +432,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function Shell() {
   const { user, clearSession } = useAuth();
   const { mode, setMode } = useAppMode();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Pure residents cannot use Admin mode. Staff/platform may freely switch
@@ -428,6 +444,14 @@ export function Shell() {
       setMode("resident");
     }
   }, [user, mode, setMode]);
+
+  // Leaving Admin view must leave admin-only screens (Team, Residents, …).
+  useEffect(() => {
+    if (mode !== "resident") return;
+    if (isSecurityRole(user?.role)) return;
+    if (isPathAllowedInResidentMode(location.pathname)) return;
+    navigate("/dashboard", { replace: true });
+  }, [mode, location.pathname, navigate, user?.role]);
 
   return (
     <div className="min-h-screen lg:flex">

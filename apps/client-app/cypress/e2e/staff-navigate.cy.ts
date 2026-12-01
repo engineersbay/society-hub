@@ -110,6 +110,14 @@ describe("Client App staff (Admin mode) navigation", () => {
     cy.get('nav a[href="/audit"]').scrollIntoView().should("exist");
     cy.contains('nav a[href="/complaints"]', "Complaints").scrollIntoView().should("be.visible");
 
+    cy.visit("/team");
+    cy.get('[data-testid="app-mode-resident"]').click();
+    cy.url().should("include", "/dashboard");
+    cy.get('[data-testid="app-mode-resident"]').should("have.class", "bg-white");
+    cy.get('nav a[href="/team"]').should("not.exist");
+    cy.get('nav a[href="/vehicles"]').should("be.visible");
+    cy.get('[data-testid="app-mode-admin"]').click();
+
     cy.get('nav a[href="/bills"]').scrollIntoView().click({ force: true });
     cy.url().should("include", "/bills");
     cy.get('[data-testid="bills-generate-toggle"]').should("be.visible").click();

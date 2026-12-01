@@ -102,6 +102,7 @@ export {
   formatProposedValue,
   kindLabel,
   profileChangeDetailRows,
+  profileFieldUnchanged,
   type ProfileChangeDetailRow,
 } from "./profile-change-details";
 export { ShDatePicker } from "./date-picker";
