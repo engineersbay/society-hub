@@ -1162,6 +1162,26 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
       }),
     getFundCollection: (id: string) =>
       request<FundCollectionDetailDto>(`/v1/funds/collections/${id}`),
+    updateFundCollection: (
+      id: string,
+      body: {
+        title: string;
+        notes?: string | null;
+        perFlatPaise?: number | null;
+        targetPaise?: number | null;
+        acceptGpay?: boolean;
+        acceptCash?: boolean;
+        collectors?: string[];
+      },
+    ) =>
+      request<FundCollectionDetailDto>(`/v1/funds/collections/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    deleteFundCollection: (id: string) =>
+      request<{ ok: true }>(`/v1/funds/collections/${id}`, {
+        method: "DELETE",
+      }),
     issueFundCollection: (id: string, body?: { flatIds?: string[] }) =>
       request<{ created: number; skipped: number }>(
         `/v1/funds/collections/${id}/issue`,

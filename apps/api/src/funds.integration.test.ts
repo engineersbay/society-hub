@@ -420,6 +420,132 @@ describe("society funds", () => {
     }
   });
 
+  test("edit and delete empty collection; block when bills exist", async () => {
+    const admin = await otpLogin("9999999999");
+    const aAuth = {
+      Authorization: `Bearer ${admin.tokens.accessToken}`,
+      "Content-Type": "application/json",
+    };
+    const fy = currentFyStartYear();
+    const title = `Empty edit ${Date.now()}`;
+
+    const created = await fetch(`${base}/v1/funds/collections`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        fy,
+        title,
+        perFlatPaise: 10000,
+        acceptGpay: true,
+        acceptCash: false,
+      }),
+    });
+    expect(created.status).toBe(200);
+    const collection = (await created.json()) as FundCollectionDetailDto;
+
+    const summaryBefore = (await (
+      await fetch(`${base}/v1/funds/summary?fy=${fy}`, { headers: aAuth })
+    ).json()) as FundSummaryDto;
+    const card = summaryBefore.collections.find((c) => c.id === collection.id)!;
+    expect(card.hasEntries).toBe(false);
+
+    const patched = await fetch(`${base}/v1/funds/collections/${collection.id}`, {
+      method: "PATCH",
+      headers: aAuth,
+      body: JSON.stringify({
+        title: `${title} renamed`,
+        perFlatPaise: 20000,
+        acceptGpay: true,
+        acceptCash: false,
+      }),
+    });
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({
+      title: `${title} renamed`,
+      perFlatPaise: 20000,
+    });
+
+    const flatsRes = await fetch(`${base}/v1/admin/flats`, { headers: aAuth });
+    const flatList = (await flatsRes.json()) as FlatDto[];
+    const issued = await fetch(
+      `${base}/v1/funds/collections/${collection.id}/issue`,
+      {
+        method: "POST",
+        headers: aAuth,
+        body: JSON.stringify({ flatIds: [flatList[0]!.id] }),
+      },
+    );
+    expect(issued.status).toBe(200);
+
+    const blocked = await fetch(
+      `${base}/v1/funds/collections/${collection.id}`,
+      {
+        method: "PATCH",
+        headers: aAuth,
+        body: JSON.stringify({
+          title: "Nope",
+          acceptGpay: true,
+          acceptCash: false,
+        }),
+      },
+    );
+    expect(blocked.status).toBe(400);
+    expect(((await blocked.json()) as { code: string }).code).toBe(
+      "collection_has_entries",
+    );
+
+    const empty = await fetch(`${base}/v1/funds/collections`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        fy,
+        title: `To delete ${Date.now()}`,
+        acceptGpay: true,
+      }),
+    });
+    expect(empty.status).toBe(200);
+    const emptyCollection = (await empty.json()) as FundCollectionDetailDto;
+    const deleted = await fetch(
+      `${base}/v1/funds/collections/${emptyCollection.id}`,
+      { method: "DELETE", headers: aAuth },
+    );
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ ok: true });
+
+    const gone = await fetch(
+      `${base}/v1/funds/collections/${emptyCollection.id}`,
+      { headers: aAuth },
+    );
+    expect(gone.status).toBe(404);
+
+    const otherTenant = crypto.randomUUID();
+    await db.insert(societies).values({
+      id: otherTenant,
+      name: `Other Edit Soc ${Date.now()}`,
+    });
+    const foreignId = crypto.randomUUID();
+    await db.insert(fundCollections).values({
+      id: foreignId,
+      tenantId: otherTenant,
+      fyStartYear: fy,
+      title: "Foreign empty",
+      status: "open",
+    });
+    const crossDel = await fetch(`${base}/v1/funds/collections/${foreignId}`, {
+      method: "DELETE",
+      headers: aAuth,
+    });
+    expect(crossDel.status).toBe(404);
+    await db
+      .update(fundCollections)
+      .set({ isDeleted: true })
+      .where(eq(fundCollections.id, foreignId));
+    await db
+      .update(societies)
+      .set({ isDeleted: true })
+      .where(eq(societies.id, otherTenant));
+  });
+
   test("cash collectors, cash claim approve, donations, gpay off, cross-tenant", async () => {
     const admin = await otpLogin("9999999999");
     const resident = await otpLogin("8888888888");

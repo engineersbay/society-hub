@@ -63,13 +63,15 @@ export function FundsPage() {
   const [busy, setBusy] = useState(false);
 
   const [showStart, setShowStart] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [perFlat, setPerFlat] = useState("");
   const [target, setTarget] = useState("");
   const [notes, setNotes] = useState("");
   const [acceptGpay, setAcceptGpay] = useState(true);
   const [acceptCash, setAcceptCash] = useState(false);
-  const [collectors, setCollectors] = useState<string[]>([""]);
+  const [selectedCollectorIds, setSelectedCollectorIds] = useState<string[]>([]);
+  const [collectorMenuOpen, setCollectorMenuOpen] = useState(false);
 
   const [showReduction, setShowReduction] = useState(false);
   const [kind, setKind] = useState<FundReductionKind>("security");
@@ -131,14 +133,93 @@ export function FundsPage() {
     return Math.max(1, ...summary.reductionsByKind.map((r) => r.amountPaise));
   }, [summary]);
 
+  function teamMemberLabel(m: TeamMemberDto) {
+    return m.name?.trim() || m.email?.trim() || m.phone?.trim() || "Team member";
+  }
+
+  function resetCollectionForm() {
+    setShowStart(false);
+    setEditingId(null);
+    setTitle("");
+    setPerFlat("");
+    setTarget("");
+    setNotes("");
+    setAcceptGpay(true);
+    setAcceptCash(false);
+    setSelectedCollectorIds([]);
+    setCollectorMenuOpen(false);
+  }
+
+  function matchCollectorIds(names: string[]) {
+    const ids: string[] = [];
+    for (const name of names) {
+      const match = team.find(
+        (m) => teamMemberLabel(m).toLowerCase() === name.trim().toLowerCase(),
+      );
+      if (match) ids.push(match.userId);
+    }
+    return ids;
+  }
+
+  async function openEditCollection(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const detail = await client.getFundCollection(id);
+      setEditingId(id);
+      setTitle(detail.title);
+      setPerFlat(
+        detail.perFlatPaise != null ? String(detail.perFlatPaise / 100) : "",
+      );
+      setTarget(
+        detail.targetPaise != null ? String(detail.targetPaise / 100) : "",
+      );
+      setNotes(detail.notes ?? "");
+      setAcceptGpay(detail.acceptGpay);
+      setAcceptCash(detail.acceptCash);
+      setSelectedCollectorIds(matchCollectorIds(detail.collectors.map((c) => c.name)));
+      setCollectorMenuOpen(false);
+      setShowStart(true);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.body.message : "Could not load collection",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteEmptyCollection(id: string, name: string) {
+    if (!window.confirm(`Delete “${name}”? This cannot be undone.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await client.deleteFundCollection(id);
+      setMessage(`Deleted “${name}”.`);
+      load();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.body.message : "Could not delete collection",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function startCollection(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const collectorNames = collectors.map((n) => n.trim()).filter(Boolean);
-      const created = await client.createFundCollection({
-        fy,
+      const collectorNames = team
+        .filter((m) => selectedCollectorIds.includes(m.userId))
+        .map(teamMemberLabel);
+      if (acceptCash && collectorNames.length === 0) {
+        setError("Pick at least one cash collector from the team.");
+        setBusy(false);
+        return;
+      }
+      const body = {
         title: title.trim(),
         notes: notes.trim() || null,
         perFlatPaise: perFlat ? Math.round(Number(perFlat) * 100) : null,
@@ -146,19 +227,25 @@ export function FundsPage() {
         acceptGpay,
         acceptCash,
         collectors: acceptCash ? collectorNames : [],
-      });
-      setShowStart(false);
-      setTitle("");
-      setPerFlat("");
-      setTarget("");
-      setNotes("");
-      setAcceptGpay(true);
-      setAcceptCash(false);
-      setCollectors([""]);
-      setMessage(`Started “${created.title}”.`);
+      };
+      if (editingId) {
+        const updated = await client.updateFundCollection(editingId, body);
+        resetCollectionForm();
+        setMessage(`Updated “${updated.title}”.`);
+      } else {
+        const created = await client.createFundCollection({ fy, ...body });
+        resetCollectionForm();
+        setMessage(`Started “${created.title}”.`);
+      }
       load();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.body.message : "Could not start collection");
+      setError(
+        err instanceof ApiClientError
+          ? err.body.message
+          : editingId
+            ? "Could not update collection"
+            : "Could not start collection",
+      );
     } finally {
       setBusy(false);
     }
@@ -447,32 +534,60 @@ export function FundsPage() {
             ) : (
               <ul className="space-y-2" data-testid="funds-collections">
                 {summary.collections.map((c) => (
-                  <li key={c.id}>
-                    <Link
-                      to={`/funds/${c.id}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--sand)]/80 bg-white px-4 py-3 transition hover:border-[var(--saffron)]/40"
-                    >
-                      <div>
+                  <li
+                    key={c.id}
+                    className="rounded-xl border border-[var(--sand)]/80 bg-white px-4 py-3 transition hover:border-[var(--saffron)]/40"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Link to={`/funds/${c.id}`} className="min-w-0 flex-1">
                         <p className="font-semibold">{c.title}</p>
                         <p className="text-xs text-black/45">
                           {c.status === "open" ? "Open" : "Closed"} · Issued{" "}
                           {rupees(c.issuedPaise)}
                         </p>
-                      </div>
-                      <div className="text-right text-sm">
-                        <p className="text-[var(--success)]">{rupees(c.collectedPaise)}</p>
-                        {c.donationsPaise > 0 && (
-                          <p className="text-black/55">
-                            +{rupees(c.donationsPaise)} donations
+                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="text-right text-sm">
+                          <p className="text-[var(--success)]">
+                            {rupees(c.collectedPaise)}
                           </p>
-                        )}
-                        {c.awaitingPaise > 0 && (
-                          <p className="text-[var(--saffron)]">
-                            {rupees(c.awaitingPaise)} awaiting
-                          </p>
+                          {c.donationsPaise > 0 && (
+                            <p className="text-black/55">
+                              +{rupees(c.donationsPaise)} donations
+                            </p>
+                          )}
+                          {c.awaitingPaise > 0 && (
+                            <p className="text-[var(--saffron)]">
+                              {rupees(c.awaitingPaise)} awaiting
+                            </p>
+                          )}
+                        </div>
+                        {staffView && !c.hasEntries && (
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              data-testid="funds-edit-collection"
+                              disabled={busy}
+                              onClick={() => void openEditCollection(c.id)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm text-[var(--danger)]"
+                              data-testid="funds-delete-collection"
+                              disabled={busy}
+                              onClick={() =>
+                                void deleteEmptyCollection(c.id, c.title)
+                              }
+                            >
+                              Delete
+                            </button>
+                          </div>
                         )}
                       </div>
-                    </Link>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -570,9 +685,13 @@ export function FundsPage() {
             className="w-full max-w-md rounded-xl bg-white p-5 shadow-lg"
             data-testid="funds-start-form"
           >
-            <h3 className="font-display text-xl">Start collection</h3>
+            <h3 className="font-display text-xl">
+              {editingId ? "Edit collection" : "Start collection"}
+            </h3>
             <p className="mt-1 text-sm text-black/50">
-              Name this drive — annual fund, sports, festival, or anything else.
+              {editingId
+                ? "Only empty collections can be edited — no bills or donations yet."
+                : "Name this drive — annual fund, sports, festival, or anything else."}
             </p>
             <label className="label mt-3" htmlFor="col-title">
               Title
@@ -630,8 +749,9 @@ export function FundsPage() {
                   checked={acceptCash}
                   onChange={(e) => {
                     setAcceptCash(e.target.checked);
-                    if (e.target.checked && collectors.every((c) => !c.trim())) {
-                      setCollectors([""]);
+                    if (!e.target.checked) {
+                      setSelectedCollectorIds([]);
+                      setCollectorMenuOpen(false);
                     }
                   }}
                   data-testid="funds-accept-cash"
@@ -640,51 +760,81 @@ export function FundsPage() {
               </label>
             </fieldset>
             {acceptCash && (
-              <div className="mt-3 space-y-2" data-testid="funds-collectors">
-                <p className="text-xs text-black/50">
-                  Names of people who receive cash for this collection.
+              <div className="relative mt-3" data-testid="funds-collectors">
+                <p className="mb-1 text-xs text-black/50">
+                  Who receives cash — pick from Admin Team.
                 </p>
-                {collectors.map((name, idx) => (
-                  <div key={idx} className="flex gap-2">
-                    <input
-                      className="input"
-                      placeholder="Collector name"
-                      value={name}
-                      onChange={(e) => {
-                        const next = [...collectors];
-                        next[idx] = e.target.value;
-                        setCollectors(next);
-                      }}
-                      data-testid="funds-collector-name"
-                    />
-                    {collectors.length > 1 && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() =>
-                          setCollectors(collectors.filter((_, i) => i !== idx))
-                        }
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                ))}
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setCollectors([...collectors, ""])}
+                  className="input flex w-full items-center justify-between text-left"
+                  data-testid="funds-collector-dropdown"
+                  onClick={() => setCollectorMenuOpen((o) => !o)}
                 >
-                  Add collector
+                  <span className={selectedCollectorIds.length ? "" : "text-black/40"}>
+                    {selectedCollectorIds.length
+                      ? team
+                          .filter((m) => selectedCollectorIds.includes(m.userId))
+                          .map(teamMemberLabel)
+                          .join(", ")
+                      : "Select team members…"}
+                  </span>
+                  <span className="ml-2 text-black/40" aria-hidden>
+                    {collectorMenuOpen ? "▴" : "▾"}
+                  </span>
                 </button>
+                {collectorMenuOpen && (
+                  <div
+                    className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-[var(--sand)] bg-white p-2 shadow-lg"
+                    data-testid="funds-collector-menu"
+                  >
+                    {team.length === 0 ? (
+                      <p className="px-2 py-1 text-sm text-black/50">
+                        No team members yet. Add people under Team first.
+                      </p>
+                    ) : (
+                      team.map((m) => {
+                        const checked = selectedCollectorIds.includes(m.userId);
+                        return (
+                          <label
+                            key={m.userId}
+                            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-[var(--sand)]/40"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              data-testid="funds-collector-check"
+                              onChange={() => {
+                                setSelectedCollectorIds((prev) =>
+                                  checked
+                                    ? prev.filter((id) => id !== m.userId)
+                                    : [...prev, m.userId],
+                                );
+                              }}
+                            />
+                            <span>
+                              {teamMemberLabel(m)}
+                              <span className="ml-1 text-xs text-black/40">
+                                ({m.role})
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
               </div>
             )}
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="btn btn-ghost" onClick={() => setShowStart(false)}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => resetCollectionForm()}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
-                Start
+                {editingId ? "Save" : "Start"}
               </button>
             </div>
           </form>

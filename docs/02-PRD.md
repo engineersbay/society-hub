@@ -290,6 +290,7 @@ Indian financial year: 1 April – 31 March. Money in counts only when payment s
 - FR-FUND-8: Staff set opening balance per FY. Closing balance = opening + received − reductions (cash basis by payment/receipt/reduction date).
 - FR-FUND-9: When starting a collection, staff choose **Google Pay** and/or **Cash**. At least one method required. Cash requires one or more named **collectors** (people who receive cash). Residents submit Google Pay with a UPI screenshot (pending → approve/reject) or a cash claim naming which collector they paid (pending → approve/reject). Staff office “Record received” on a cash-enabled collection must pick a collector. Existing collections default Google Pay on, cash off.
 - FR-FUND-10: Staff record **donations** (extra money) on an open collection without settling a flat’s contribution bill. Donor is either a **flat owner** (pick flat; snapshot owner name) or an **outsider** (name + label: Politician, Builder, or other). Amount counts immediately as received under Donations & receipts; closed collections reject new donations; cross-tenant flat id returns 404.
+- FR-FUND-11: Staff may **edit** or **soft-delete** a collection only when it has no entries (no issued bills, receipts/donations, or reductions linked to it). Edit may change title, notes, per-flat/target amounts, pay methods, and cash collectors. Cross-tenant id returns 404.
 
 ### 7.9 Notices (early stub + Phase 2)
 

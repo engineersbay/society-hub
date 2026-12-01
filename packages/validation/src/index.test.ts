@@ -50,7 +50,9 @@ import {
   createFundCashClaimSchema,
   createFundCollectionSchema,
   createFundReceiptSchema,
+  createFundReductionSchema,
   recordPaymentSchema,
+  updateFundCollectionSchema,
   updatePaymentAccountSchema,
   refreshSchema,
   requestOtpSchema,
@@ -535,6 +537,53 @@ describe("validation schemas", () => {
         collectors: [],
       }),
     ).toThrow();
+    expect(() =>
+      createFundCollectionSchema.parse({
+        fy: 2025,
+        title: "Navratri",
+        acceptGpay: false,
+        acceptCash: false,
+      }),
+    ).toThrow();
+    expect(() =>
+      createFundCollectionSchema.parse({
+        fy: 2025,
+        title: "Navratri",
+        acceptGpay: true,
+        acceptCash: false,
+        collectors: ["Ramesh"],
+      }),
+    ).toThrow();
+    expect(
+      updateFundCollectionSchema.parse({
+        title: "Navratri",
+        acceptCash: true,
+        collectors: ["Sita"],
+      }).collectors,
+    ).toEqual(["Sita"]);
+    expect(() =>
+      updateFundCollectionSchema.parse({
+        title: "Navratri",
+        acceptGpay: false,
+        acceptCash: false,
+      }),
+    ).toThrow();
+    expect(() =>
+      updateFundCollectionSchema.parse({
+        title: "Navratri",
+        acceptGpay: false,
+        acceptCash: true,
+        collectors: [],
+      }),
+    ).toThrow();
+    expect(() =>
+      updateFundCollectionSchema.parse({
+        title: "Navratri",
+        acceptGpay: true,
+        acceptCash: false,
+        collectors: ["Ramesh"],
+      }),
+    ).toThrow();
     expect(
       createFundCashClaimSchema.parse({
         collectorId: "66666666-6666-6666-6666-666666666666",
@@ -557,6 +606,46 @@ describe("validation schemas", () => {
         receivedOn: "2025-06-01",
       }),
     ).toThrow();
+    expect(() =>
+      createFundReceiptSchema.parse({
+        amountPaise: 1000,
+        donorKind: "external",
+        donorLabel: "Builder",
+        receivedOn: "2025-06-01",
+      }),
+    ).toThrow();
+    expect(() =>
+      createFundReceiptSchema.parse({
+        amountPaise: 1000,
+        donorKind: "flat",
+        receivedOn: "2025-06-01",
+      }),
+    ).toThrow();
+    expect(
+      createFundReceiptSchema.parse({
+        amountPaise: 1000,
+        donorKind: "flat",
+        flatId: "66666666-6666-6666-6666-666666666666",
+        receivedOn: "2025-06-01",
+      }).donorKind,
+    ).toBe("flat");
+    expect(() =>
+      createFundReductionSchema.parse({
+        fy: 2025,
+        kind: "other",
+        amountPaise: 100,
+        spentOn: "2025-06-01",
+      }),
+    ).toThrow();
+    expect(
+      createFundReductionSchema.parse({
+        fy: 2025,
+        kind: "other",
+        title: "Tube light",
+        amountPaise: 100,
+        spentOn: "2025-06-01",
+      }).title,
+    ).toBe("Tube light");
   });
 
   test("notice schemas", () => {
