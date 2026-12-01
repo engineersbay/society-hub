@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pickChangedRegistry } from "./change-requests";
+import { pickChangedRegistry } from "./pick-changed-registry";
 
 describe("pickChangedRegistry", () => {
   test("keeps only fields that differ from live values", () => {
