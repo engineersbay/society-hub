@@ -12,6 +12,7 @@ import {
   ComplaintQueueBanner,
   ComplaintStatusPill,
   ComplaintTimeline,
+  ShConfirmDialog,
   TYPE_LABELS,
 } from "@society-hub/ui";
 
@@ -48,6 +49,8 @@ export function ComplaintDetailPage() {
   const [editDescription, setEditDescription] = useState("");
   const [evidence, setEvidence] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
@@ -168,15 +171,17 @@ export function ComplaintDetailPage() {
     }
   }
 
-  async function removeComplaint() {
-    if (!id || !window.confirm("Delete this complaint? This cannot be undone.")) return;
+  async function confirmRemoveComplaint() {
+    if (!id) return;
     setBusy(true);
+    setDeleteError(null);
     setError(null);
     try {
       await client.deleteComplaint(id);
+      setConfirmDelete(false);
       window.location.assign("/complaints");
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.body.message : "Failed");
+      setDeleteError(err instanceof ApiClientError ? err.body.message : "Failed");
       setBusy(false);
     }
   }
@@ -290,7 +295,10 @@ export function ComplaintDetailPage() {
               className="btn btn-ghost btn-sm"
               data-testid="complaint-delete"
               disabled={busy}
-              onClick={() => void removeComplaint()}
+              onClick={() => {
+                setDeleteError(null);
+                setConfirmDelete(true);
+              }}
             >
               Delete
             </button>
@@ -480,6 +488,22 @@ export function ComplaintDetailPage() {
           </div>
         </section>
       )}
+
+      <ShConfirmDialog
+        open={confirmDelete}
+        title="Delete complaint?"
+        message="Delete this complaint? This cannot be undone."
+        confirmLabel="Delete"
+        danger
+        busy={busy}
+        error={deleteError}
+        onConfirm={() => void confirmRemoveComplaint()}
+        onCancel={() => {
+          setConfirmDelete(false);
+          setDeleteError(null);
+        }}
+        testId="complaint-delete-confirm"
+      />
     </div>
   );
 }

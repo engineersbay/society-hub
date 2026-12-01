@@ -280,6 +280,8 @@ Queued resident self-service registry edits awaiting staff review.
 - `parking_slot` varchar — denormalized primary slot label for the flat. **Canonical assign** is `parking_slots.flat_id`; reads resolve inventory first (`C-304` for puzzle wing C / 304) and may rewrite this column when drifted.
 - `png_gas_connection` boolean, default false — whether this flat has taken a PNG gas connection
 - `adult_count`, `child_count`, `senior_citizen_count` — household size by age group (non-negative ints, default 0). Kept in sync with active `residents` + `resident_family_members` on family/household changes (FR-ONB-9); Admin and Resident both read these columns after the same heal/resolve helpers.
+- `maintenance_paise` nullable int — per-flat monthly maintenance amount in paise (FR-BIL-1a/b).
+- `maintenance_paid_through_ym` nullable varchar(7) `YYYY-MM` — last month covered by prepaid/advance payment; monthly generate skips periods ≤ this value (FR-BIL-1c/d).
 
 ### parking_slots
 
@@ -335,6 +337,8 @@ Queued resident self-service registry edits awaiting staff review.
 ### bills
 
 - `flat_id`, `period_ym` (YYYY-MM), `amount_paise`, line items table
+- `covers_through_ym` nullable varchar(7) — for advance maintenance bills, last month included in the prepaid span (start = `period_ym`)
+- `collection_id` nullable — fund collection bill when set; null = maintenance
 - `status`: draft | issued | paid | void | corrected
 
 ### payments

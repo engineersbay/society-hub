@@ -129,6 +129,10 @@ export const flats = mysqlTable(
     adultCount: int("adult_count").notNull().default(0),
     childCount: int("child_count").notNull().default(0),
     seniorCitizenCount: int("senior_citizen_count").notNull().default(0),
+    /** Monthly maintenance charge for this flat (paise). Null = not set yet. */
+    maintenancePaise: int("maintenance_paise"),
+    /** Inclusive YYYY-MM through which maintenance is prepaid. */
+    maintenancePaidThroughYm: varchar("maintenance_paid_through_ym", { length: 7 }),
     /** Extensible JSON bag for society-specific flat attributes. */
     detailsJson: text("details_json"),
     ...timestamps,
@@ -611,6 +615,8 @@ export const bills = mysqlTable(
     collectionId: char("collection_id", { length: 36 }),
     periodYm: varchar("period_ym", { length: 7 }).notNull(),
     amountPaise: int("amount_paise").notNull(),
+    /** When set (advance maintenance), payment success extends flat paid-through to this month. */
+    coversThroughYm: varchar("covers_through_ym", { length: 7 }),
     status: mysqlEnum("status", [
       "draft",
       "issued",

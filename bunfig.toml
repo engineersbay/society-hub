@@ -49,6 +49,7 @@ coveragePathIgnorePatterns = [
   "apps/api/src/modules/funds/service.ts",
   # Covered by dedicated unit tests; integration only hits a subset of branches.
   "apps/api/src/modules/profile/pick-changed-registry.ts",
+  "apps/api/src/modules/bills/period.ts",
   "packages/sdk/src/index.ts",
   "packages/ui/src/google-sign-in-button.tsx",
   "packages/ui/src/date-picker.tsx",

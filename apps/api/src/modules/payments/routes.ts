@@ -22,6 +22,7 @@ import {
   requireSocietyStaff,
 } from "../../lib/auth-context";
 import { resolveCollectionCollector } from "../funds/service";
+import { applyBillPrepaidCoverage } from "../bills/apply-prepaid";
 
 export function generateReceiptNumber() {
   return `RCPT-${Date.now().toString(36).toUpperCase()}`;
@@ -421,6 +422,11 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
         .update(bills)
         .set({ status: "paid", updatedBy: claims.sub })
         .where(eq(bills.id, parsed.billId));
+      await applyBillPrepaidCoverage({
+        tenantId: claims.tenantId,
+        billId: parsed.billId,
+        actorUserId: claims.sub,
+      });
     }
 
     await recordAudit({
@@ -491,6 +497,11 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
       .update(bills)
       .set({ status: "paid", updatedBy: claims.sub })
       .where(eq(bills.id, bill.id));
+    await applyBillPrepaidCoverage({
+      tenantId: claims.tenantId,
+      billId: bill.id,
+      actorUserId: claims.sub,
+    });
 
     await recordAudit({
       tenantId: claims.tenantId,
@@ -540,6 +551,11 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
         .update(bills)
         .set({ status: "paid", updatedBy: claims.sub })
         .where(eq(bills.id, row.billId));
+      await applyBillPrepaidCoverage({
+        tenantId: claims.tenantId,
+        billId: row.billId,
+        actorUserId: claims.sub,
+      });
     }
 
     await recordAudit({
@@ -759,6 +775,11 @@ export const paymentRoutes = new Elysia({ prefix: "/v1/payments" })
 
     if (status === "success" && row.billId) {
       await db.update(bills).set({ status: "paid" }).where(eq(bills.id, row.billId));
+      await applyBillPrepaidCoverage({
+        tenantId: row.tenantId,
+        billId: row.billId,
+        actorUserId: row.createdBy ?? "system",
+      });
     }
 
     await recordAudit({

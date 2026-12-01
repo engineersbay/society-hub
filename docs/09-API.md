@@ -568,8 +568,23 @@ Staff without a linked flat:
 `POST /v1/bills/generate`
 
 ```json
-{ "periodYm": "2026-08", "amountPaise": 500000 }
+{
+  "periodYm": "2026-08",
+  "amountPaise": 500000,
+  "reason": "Monthly maintenance",
+  "useFlatMaintenance": true
+}
 ```
+
+Monthly maintenance prefer each flat’s `maintenancePaise`; flats prepaid through the period are skipped.
+
+`POST /v1/bills/advance` (staff) — one bill covering 6 or 12 months:
+
+```json
+{ "flatId": "…", "months": 6, "startYm": "2026-04" }
+```
+
+Requires the flat’s monthly maintenance ₹. On pay/ack, `maintenance_paid_through_ym` advances to `covers_through_ym`.
 
 `POST /v1/payments/mock`
 

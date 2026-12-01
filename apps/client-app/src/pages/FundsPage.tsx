@@ -7,7 +7,12 @@ import type {
   TeamMemberDto,
 } from "@society-hub/types";
 import { ApiClientError } from "@society-hub/sdk";
-import { CsvImportPreviewDialog, ShPage, ShPageHeader } from "@society-hub/ui";
+import {
+  CsvImportPreviewDialog,
+  ShConfirmDialog,
+  ShPage,
+  ShPageHeader,
+} from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { canUseAdminMode, useAppMode } from "../app-mode";
 import { MoneyBar, MonthColumns } from "../components/FundBars";
@@ -90,6 +95,11 @@ export function FundsPage() {
   const [paidToYou, setPaidToYou] = useState<
     Awaited<ReturnType<typeof client.myFundReductions>>
   >([]);
+
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(
+    null,
+  );
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<string | null>(null);
@@ -189,16 +199,18 @@ export function FundsPage() {
     }
   }
 
-  async function deleteEmptyCollection(id: string, name: string) {
-    if (!window.confirm(`Delete “${name}”? This cannot be undone.`)) return;
+  async function confirmDeleteEmptyCollection() {
+    if (!deleting) return;
     setBusy(true);
+    setDeleteError(null);
     setError(null);
     try {
-      await client.deleteFundCollection(id);
-      setMessage(`Deleted “${name}”.`);
+      await client.deleteFundCollection(deleting.id);
+      setMessage(`Deleted “${deleting.title}”.`);
+      setDeleting(null);
       load();
     } catch (err) {
-      setError(
+      setDeleteError(
         err instanceof ApiClientError ? err.body.message : "Could not delete collection",
       );
     } finally {
@@ -578,9 +590,10 @@ export function FundsPage() {
                               className="btn btn-ghost btn-sm text-[var(--danger)]"
                               data-testid="funds-delete-collection"
                               disabled={busy}
-                              onClick={() =>
-                                void deleteEmptyCollection(c.id, c.title)
-                              }
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleting({ id: c.id, title: c.title });
+                              }}
                             >
                               Delete
                             </button>
@@ -1085,6 +1098,26 @@ export function FundsPage() {
         onCancel={() => setImportOpen(false)}
         onConfirm={() => void confirmImport()}
         testId="funds-csv-preview"
+      />
+
+      <ShConfirmDialog
+        open={Boolean(deleting)}
+        title="Delete collection?"
+        message={
+          deleting
+            ? `Delete “${deleting.title}”? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete"
+        danger
+        busy={busy}
+        error={deleteError}
+        onConfirm={() => void confirmDeleteEmptyCollection()}
+        onCancel={() => {
+          setDeleting(null);
+          setDeleteError(null);
+        }}
+        testId="funds-delete-confirm"
       />
 
     </ShPage>

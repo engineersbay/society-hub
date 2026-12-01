@@ -273,6 +273,8 @@ async function buildFlatDetail(
     adultCount: healed.adultCount,
     childCount: healed.childCount,
     seniorCitizenCount: healed.seniorCitizenCount,
+    maintenancePaise: flat.maintenancePaise ?? null,
+    maintenancePaidThroughYm: flat.maintenancePaidThroughYm ?? null,
     details: parseDetails(flat.detailsJson),
     occupancyStatus: deriveOccupancy(occupants, {
       directoryListed: isDirectoryListed(flat.detailsJson),
@@ -692,6 +694,7 @@ export const adminFlatRoutes = new Elysia({ prefix: "/v1/admin/flats" })
       adultCount: parsed.adultCount,
       childCount: parsed.childCount,
       seniorCitizenCount: parsed.seniorCitizenCount,
+      maintenancePaise: parsed.maintenancePaise,
       actorUserId: claims.sub,
     });
     await recordAudit({

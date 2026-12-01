@@ -126,6 +126,8 @@ export async function getProfileDto(
           adultCount: flats.adultCount,
           childCount: flats.childCount,
           seniorCitizenCount: flats.seniorCitizenCount,
+          maintenancePaise: flats.maintenancePaise,
+          maintenancePaidThroughYm: flats.maintenancePaidThroughYm,
           wingName: wings.name,
           buildingName: buildings.name,
         })
@@ -229,6 +231,8 @@ export async function getProfileDto(
           seniorCitizenCount,
           twoWheelerCount: vehicleCounts.twoWheelerCount,
           fourWheelerCount: vehicleCounts.fourWheelerCount,
+          maintenancePaise: flatRow.maintenancePaise ?? null,
+          maintenancePaidThroughYm: flatRow.maintenancePaidThroughYm ?? null,
           isOwner: membership?.residentType === "owner",
         }
       : null,

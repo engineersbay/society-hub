@@ -649,6 +649,7 @@ export async function syncFlatOnboardFields(opts: {
   adultCount?: number;
   childCount?: number;
   seniorCitizenCount?: number;
+  maintenancePaise?: number | null;
   actorUserId: string;
 }) {
   const nextFloor = opts.floor !== undefined ? opts.floor : opts.flat.floor;
@@ -666,6 +667,10 @@ export async function syncFlatOnboardFields(opts: {
     opts.seniorCitizenCount !== undefined
       ? opts.seniorCitizenCount
       : opts.flat.seniorCitizenCount;
+  const nextMaintenance =
+    opts.maintenancePaise !== undefined
+      ? opts.maintenancePaise
+      : opts.flat.maintenancePaise;
   const floorChanged = nextFloor !== opts.flat.floor;
   const parkingChanged = (nextParking ?? null) !== (opts.flat.parkingSlot ?? null);
   const pngChanged = nextPng !== Boolean(opts.flat.pngGasConnection);
@@ -673,12 +678,15 @@ export async function syncFlatOnboardFields(opts: {
     nextAdults !== opts.flat.adultCount ||
     nextChildren !== opts.flat.childCount ||
     nextSeniors !== opts.flat.seniorCitizenCount;
+  const maintenanceChanged =
+    (nextMaintenance ?? null) !== (opts.flat.maintenancePaise ?? null);
   if (
     !floorChanged &&
     !parkingChanged &&
     !opts.parkingSlotId &&
     !pngChanged &&
-    !familyChanged
+    !familyChanged &&
+    !maintenanceChanged
   ) {
     return;
   }
@@ -692,6 +700,7 @@ export async function syncFlatOnboardFields(opts: {
       adultCount: nextAdults,
       childCount: nextChildren,
       seniorCitizenCount: nextSeniors,
+      maintenancePaise: nextMaintenance ?? null,
       updatedBy: opts.actorUserId,
     })
     .where(eq(flats.id, opts.flat.id));

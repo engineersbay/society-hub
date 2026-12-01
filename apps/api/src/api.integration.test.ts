@@ -2313,6 +2313,155 @@ describe("api integration", () => {
     expect(payment.status).toBe("success");
   });
 
+  test("flat maintenance rates, advance 6 months, and prepaid skip", async () => {
+    const admin = await otpLogin("9999999999");
+    const aAuth = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${admin.tokens.accessToken}`,
+    };
+    const resident = await otpLogin("8888888888");
+    const flatId = resident.user.flatId;
+    expect(flatId).toBeTruthy();
+
+    // Reset prepaid pointer so this case owns the next coverage window.
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaidThroughYm: null, maintenancePaise: null })
+      .where(eq(flatsTable.id, flatId!));
+
+    const setRate = await fetch(`${base}/v1/admin/flats/${flatId}`, {
+      method: "PATCH",
+      headers: aAuth,
+      body: JSON.stringify({ maintenancePaise: 250_000 }),
+    });
+    expect(setRate.status).toBe(200);
+    const flatAfter = (await setRate.json()) as {
+      maintenancePaise: number | null;
+    };
+    expect(flatAfter.maintenancePaise).toBe(250_000);
+
+    const startYm = uniquePeriodYm();
+    const noRateAdvance = await fetch(`${base}/v1/bills/advance`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        flatId: "00000000-0000-4000-8000-000000000099",
+        months: 6,
+        startYm,
+      }),
+    });
+    expect(noRateAdvance.status).toBe(404);
+
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaise: null })
+      .where(eq(flatsTable.id, flatId!));
+    const missingRate = await fetch(`${base}/v1/bills/advance`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({ flatId, months: 6, startYm }),
+    });
+    expect(missingRate.status).toBe(400);
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaise: 250_000 })
+      .where(eq(flatsTable.id, flatId!));
+
+    const advance = await fetch(`${base}/v1/bills/advance`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({ flatId, months: 6, startYm }),
+    });
+    expect(advance.status).toBe(200);
+    const advanceBill = (await advance.json()) as {
+      id: string;
+      amountPaise: number;
+      periodYm: string;
+      coversThroughYm: string | null;
+      status: string;
+    };
+    expect(advanceBill.amountPaise).toBe(250_000 * 6);
+    expect(advanceBill.periodYm).toBe(startYm);
+    expect(advanceBill.coversThroughYm).toBeTruthy();
+    expect(advanceBill.status).toBe("issued");
+
+    const payAdvance = await fetch(`${base}/v1/payments/mock`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${resident.tokens.accessToken}`,
+      },
+      body: JSON.stringify({ billId: advanceBill.id }),
+    });
+    expect(payAdvance.status).toBe(200);
+
+    const flatPaid = await fetch(`${base}/v1/admin/flats/${flatId}`, {
+      headers: { Authorization: `Bearer ${admin.tokens.accessToken}` },
+    });
+    expect(flatPaid.status).toBe(200);
+    const paidBody = (await flatPaid.json()) as {
+      maintenancePaidThroughYm: string | null;
+    };
+    expect(paidBody.maintenancePaidThroughYm).toBe(advanceBill.coversThroughYm);
+
+    const badFlats = await fetch(`${base}/v1/bills/generate`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        periodYm: startYm,
+        reason: "Monthly maintenance",
+        useFlatMaintenance: true,
+        flatIds: ["00000000-0000-4000-8000-000000000098"],
+      }),
+    });
+    expect(badFlats.status).toBe(400);
+
+    // Advance already owns startYm as periodYm — pick a later covered month.
+    const prepaidMidYm = advanceBill.coversThroughYm!;
+    const skipped = await fetch(`${base}/v1/bills/generate`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        periodYm: prepaidMidYm,
+        reason: "Monthly maintenance",
+        useFlatMaintenance: true,
+        flatIds: [flatId],
+      }),
+    });
+    expect(skipped.status).toBe(200);
+    const skippedBody = (await skipped.json()) as {
+      created: number;
+      skippedPrepaid: number;
+    };
+    expect(skippedBody.created).toBe(0);
+    expect(skippedBody.skippedPrepaid).toBe(1);
+
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaise: null })
+      .where(eq(flatsTable.id, flatId!));
+
+    // Period after prepaid window so generate fails for missing rate, not skip.
+    const afterPrepaidYm = `${Number(paidBody.maintenancePaidThroughYm!.slice(0, 4)) + 1}-01`;
+    const noAmount = await fetch(`${base}/v1/bills/generate`, {
+      method: "POST",
+      headers: aAuth,
+      body: JSON.stringify({
+        periodYm: afterPrepaidYm,
+        reason: "Monthly maintenance",
+        useFlatMaintenance: true,
+        flatIds: [flatId],
+      }),
+    });
+    expect(noAmount.status).toBe(400);
+
+    // Leave no prepaid window so later bill tests are not skipped.
+    await db
+      .update(flatsTable)
+      .set({ maintenancePaise: null, maintenancePaidThroughYm: null })
+      .where(eq(flatsTable.id, flatId!));
+  });
+
   test("notices: admin publishes, resident sees it, marks read", async () => {
     const admin = await otpLogin("9999999999");
     const create = await fetch(`${base}/v1/notices`, {
