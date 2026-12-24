@@ -68,6 +68,12 @@ export { ComplaintPhotoDropzone } from "./complaint-form";
 
 export { googleSignInMode } from "./google-sign-in";
 export { GoogleSignInButton } from "./google-sign-in-button";
+export {
+  defaultSleep,
+  wakeServerWithRetry,
+  type ServerWakeStatus,
+  type WakeRetryOptions,
+} from "./server-wake";
 export { SocietyHubLogo } from "./societyhub-logo";
 export { canUseManageApp } from "./manage-access";
 export { uniqueMembershipsBySociety } from "./memberships";

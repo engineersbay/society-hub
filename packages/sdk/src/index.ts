@@ -176,6 +176,19 @@ export function createSocietyHubClient(opts: SocietyHubClientOptions) {
   }
 
   return {
+    /** Simple GET /health (no custom headers / no CORS preflight) to wake a sleeping API. */
+    wakeServer: async (signal?: AbortSignal): Promise<boolean> => {
+      try {
+        const res = await fetch(`${opts.baseUrl}/health`, {
+          method: "GET",
+          cache: "no-store",
+          signal,
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    },
     requestOtp: (phone: string) =>
       request<{ ok: true; devCode?: string }>(
         "/v1/auth/otp/request",
