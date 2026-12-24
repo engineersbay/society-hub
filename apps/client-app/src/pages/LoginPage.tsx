@@ -1,7 +1,13 @@
-import { FormEvent, useCallback, useState, type ReactNode } from "react";
+import { FormEvent, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiClientError } from "@society-hub/sdk";
-import { GoogleSignInButton, googleSignInMode, SocietyHubLogo } from "@society-hub/ui";
+import {
+  GoogleSignInButton,
+  googleSignInMode,
+  SocietyHubLogo,
+  wakeServerWithRetry,
+  type ServerWakeStatus,
+} from "@society-hub/ui";
 import { useAuth } from "../auth";
 import { LEGAL_LINKS } from "../lib/legal-links";
 
@@ -175,6 +181,30 @@ export function LoginPage() {
   const [devHint, setDevHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wakeStatus, setWakeStatus] = useState<ServerWakeStatus>("idle");
+  const [wakeAttempt, setWakeAttempt] = useState(0);
+
+  useEffect(() => {
+    if (loading || user) return;
+    const ac = new AbortController();
+    const showTimer = window.setTimeout(() => {
+      if (!ac.signal.aborted) setWakeStatus("waking");
+    }, 1200);
+
+    void wakeServerWithRetry({
+      ping: (sig) => client.wakeServer(sig),
+      signal: ac.signal,
+    }).then((ok) => {
+      window.clearTimeout(showTimer);
+      if (ac.signal.aborted) return;
+      setWakeStatus(ok ? "ready" : "unreachable");
+    });
+
+    return () => {
+      window.clearTimeout(showTimer);
+      ac.abort();
+    };
+  }, [client, loading, user, wakeAttempt]);
 
   async function applySession(
     login: () => Promise<{
@@ -193,7 +223,11 @@ export function LoginPage() {
         setError("This account cannot use the Client App.");
       }
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.body.message : "Failed");
+      setError(
+        err instanceof ApiClientError
+          ? err.body.message
+          : "Could not reach server. Please wait a moment and try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -327,6 +361,37 @@ export function LoginPage() {
                 Resident sign-in
               </p>
             </div>
+
+            {wakeStatus === "waking" && (
+              <div
+                data-testid="server-wake-banner"
+                role="status"
+                className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900"
+              >
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-500" />
+                <span>Waking up server… first load can take ~30s</span>
+              </div>
+            )}
+
+            {wakeStatus === "unreachable" && (
+              <div
+                data-testid="server-wake-banner"
+                role="status"
+                className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900"
+              >
+                <span>Server is still starting up.</span>
+                <button
+                  type="button"
+                  className="shrink-0 font-semibold underline hover:text-amber-950"
+                  onClick={() => {
+                    setWakeStatus("waking");
+                    setWakeAttempt((n) => n + 1);
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
             <LoginMethodTabs
               mode={mode}
