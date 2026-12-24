@@ -254,6 +254,22 @@ describe("profile change requests", () => {
     const removeQueued = (await removed.json()) as {
       pendingChangeRequest: { id: string };
     };
+    const pendingList = await fetch(
+      `${base}/v1/admin/profile-change-requests?status=pending`,
+      { headers: aAuth },
+    );
+    expect(pendingList.status).toBe(200);
+    const pendingBody = (await pendingList.json()) as {
+      items: Array<{ id: string; kind: string }>;
+    };
+    expect(
+      pendingBody.items.some(
+        (item) =>
+          item.id === removeQueued.pendingChangeRequest.id &&
+          item.kind === "household_remove",
+      ),
+    ).toBe(true);
+
     const approveRemove = await fetch(
       `${base}/v1/admin/profile-change-requests/${removeQueued.pendingChangeRequest.id}/approve`,
       {
